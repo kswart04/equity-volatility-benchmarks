@@ -1,0 +1,76 @@
+import torch
+from torch import Tensor, nn
+
+
+class TemporalEncoder(nn.Module):
+    """Project tokens, add learned positions, and summarize a historical window."""
+
+    def __init__(self, token_width: int, token_count: int, dropout: float):
+        super().__init__()
+        self.projection = nn.Linear(token_width, 32)
+        self.position = nn.Parameter(torch.empty(token_count, 32))
+        nn.init.normal_(self.position, std=0.02)
+        self.blocks = nn.Sequential(*[
+            nn.TransformerEncoderLayer(
+                d_model=32, nhead=4, dim_feedforward=64,
+                dropout=dropout, batch_first=True,
+            )
+            for _ in range(2)
+        ])
+
+    def forward(self, tokens: Tensor) -> Tensor:
+        hidden = self.projection(tokens) + self.position
+        return self.blocks(hidden).mean(dim=1)
+
+
+class VolatilityHead(nn.Module):
+    def __init__(self, input_width: int, ticker_count: int):
+        super().__init__()
+        self.ticker_embedding = nn.Embedding(ticker_count, 4)
+        self.regression = nn.Sequential(
+            nn.Linear(input_width + 4, 32), nn.ReLU(), nn.Linear(32, 1), nn.Softplus(),
+        )
+
+    def forward(self, summary: Tensor, ticker: Tensor) -> Tensor:
+        features = torch.cat([summary, self.ticker_embedding(ticker)], dim=-1)
+        return self.regression(features).squeeze(-1)
+
+
+def check_window(x: Tensor, lookback: int) -> None:
+    if x.ndim != 3 or x.shape[1:] != (lookback, 3):
+        raise ValueError(f"Expected [batch, {lookback}, 3], got {tuple(x.shape)}")
+
+
+class DailyTransformer(nn.Module):
+    """Each trading day contributes one token containing all three features."""
+
+    def __init__(self, lookback: int = 20, ticker_count: int = 10, dropout: float = 0.1):
+        super().__init__()
+        if lookback < 1:
+            raise ValueError("lookback must be positive")
+        self.lookback = lookback
+        self.encoder = TemporalEncoder(3, lookback, dropout)
+        self.head = VolatilityHead(32, ticker_count)
+
+    def forward(self, x: Tensor, ticker: Tensor) -> Tensor:
+        check_window(x, self.lookback)
+        return self.head(self.encoder(x), ticker)
+
+
+class PatchTransformer(nn.Module):
+    """Encode non-overlapping five-day patches independently per feature."""
+
+    def __init__(self, lookback: int = 20, ticker_count: int = 10, dropout: float = 0.1):
+        super().__init__()
+        if lookback < 5 or lookback % 5:
+            raise ValueError("lookback must be a positive multiple of five")
+        self.lookback = lookback
+        self.encoder = TemporalEncoder(5, lookback // 5, dropout)
+        self.head = VolatilityHead(3 * 32, ticker_count)
+
+    def forward(self, x: Tensor, ticker: Tensor) -> Tensor:
+        check_window(x, self.lookback)
+        # [batch, features, patches, days]. Each feature uses the same encoder.
+        patches = x.transpose(1, 2).unfold(dimension=2, size=5, step=5)
+        channel_summaries = self.encoder(patches.flatten(0, 1))
+        return self.head(channel_summaries.reshape(x.shape[0], 3 * 32), ticker)
