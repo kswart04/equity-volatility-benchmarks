@@ -24,8 +24,8 @@ def predict(model, loader):
     return torch.cat([model(x, ticker) for x, ticker, _ in loader])
 
 
-def fit(model_type, training, validation, target, *, learning_rate=0.001, dropout=0.1):
-    torch.manual_seed(576)
+def train_model(model_type, training, validation, target, *, learning_rate=0.001, dropout=0.1, seed=576):
+    torch.manual_seed(seed)
     model = model_type(dropout=dropout)
     optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate)
     best_loss = float("inf")
@@ -46,12 +46,16 @@ def fit(model_type, training, validation, target, *, learning_rate=0.001, dropou
         if epoch - best_epoch == 5:
             break
     model.load_state_dict(best_state)
-    fit_seconds = perf_counter() - start
+    return model, dict(best_epoch=best_epoch, epochs=epoch, fit_seconds=perf_counter() - start)
+
+
+def fit(model_type, training, validation, target, **settings):
+    model, stats = train_model(model_type, training, validation, target, **settings)
     start = perf_counter()
     prediction = predict(model, validation)
     inference_seconds = perf_counter() - start
-    return dict(model=model_type.__name__, **score(target, prediction), best_epoch=best_epoch,
-                epochs=epoch, fit_seconds=fit_seconds, inference_seconds=inference_seconds)
+    return dict(model=model_type.__name__, **score(target, prediction), **stats,
+                inference_seconds=inference_seconds)
 
 
 def main():
