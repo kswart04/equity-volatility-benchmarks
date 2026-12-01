@@ -54,14 +54,14 @@ def make_features(prices):
     return pd.concat(groups, ignore_index=True)
 
 
-def make_windows(features, tickers=TICKERS):
+def make_windows(features, tickers=TICKERS, *, lookback=20):
     """Raw windows, targets and metadata in the same deterministic row order."""
     xs, ys, ids, metadata = [], [], [], []
     for tid, ticker in enumerate(tickers):
         g = features.loc[features.ticker.eq(ticker)].sort_values("date").reset_index(drop=True)
         values = g[list(FEATURES)].to_numpy(dtype=float)
-        for t in range(19, len(g) - 5):
-            window = values[t-19:t+1]
+        for t in range(lookback - 1, len(g) - 5):
+            window = values[t-lookback+1:t+1]
             row = g.iloc[t]
             target = row.target_volatility_5d
             if not np.isfinite(window).all() or not np.isfinite(target) or not np.isfinite(row.trailing_volatility_20d):
@@ -70,11 +70,11 @@ def make_windows(features, tickers=TICKERS):
             ys.append(target)
             ids.append(tid)
             metadata.append({"ticker":ticker, "date":row.date,
-                "input_start_date":g.date.iloc[t-19], "target_end_date":row.target_end_date,
+                "input_start_date":g.date.iloc[t-lookback+1], "target_end_date":row.target_end_date,
                 "trailing_volatility_5d":row.trailing_volatility_5d,
                 "trailing_volatility_20d":row.trailing_volatility_20d})
     if not xs:
-        raise ValueError("No complete 20-day inputs with five future returns")
+        raise ValueError("No complete inputs with five future returns")
     return {"x":np.asarray(xs, dtype=np.float32), "target":np.asarray(ys, dtype=np.float32),
             "ticker_id":np.asarray(ids, dtype=np.int64), "metadata":pd.DataFrame(metadata)}
 

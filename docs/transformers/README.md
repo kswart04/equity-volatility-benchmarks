@@ -57,6 +57,23 @@ python -m benchmark.compare_forecasts
 
 The pilot and search print CSV to standard output. The test runner writes per-run metrics, per-stock and regime scores, and dated predictions under `results/`. The comparison script writes `held_out_comparison.csv`. Runtime depends on hardware and software versions.
 
-## Remaining experiments
+## 7. Does a longer history improve the forecast?
 
-The core Transformer benchmark is complete. A useful optional extension is a controlled 20-day versus 60-day lookback comparison. Build both window lengths with identical forecast dates, use the same folds, seeds and feature definitions, and compare validation accuracy and runtime before interpreting any additional test results. The seven-model conclusion still requires aligned Random Forest, LSTM and GRU forecasts.
+The follow-up compares 20 and 60 days on the same 4,340 training and 2,480 validation examples in the first fold. Both lengths use a common training-only scaler and the same endpoints. The 20-day input is the final 20 days of its matched 60-day window. The selected learning rates, dropout, three seeds and stopping rule are fixed. The longer window also increases the size of the learned position table. Run `python -m benchmark.lookback` to reproduce the [12 validation runs](../../results/lookback_validation.csv).
+
+| Architecture | Days | Mean validation RMSE | Mean validation MAE | Mean inference per validation fold |
+| --- | ---: | ---: | ---: | ---: |
+| Daily | 20 | 0.3351 | 0.2040 | 62 ms |
+| Daily | 60 | 0.3435 | 0.2105 | 192 ms |
+| Patch | 20 | 0.3348 | 0.2026 | 22 ms |
+| Patch | 60 | 0.3528 | 0.2141 | 108 ms |
+
+With these training settings, both architectures were faster and more accurate with 20 days on the 2020 validation period. The smaller matched training set explains why the 20-day control is a separate run from the original pilot. A general claim about lookback length would require additional evaluation periods.
+
+## Presentation case study and open questions
+
+![AAPL 2022 forecast and rolling error comparison](../../results/aapl_2022_forecasts.png)
+
+The top panel plots the forecast at each close alongside the volatility realized over the next five trading days. The lower panel shows when each model had the smaller recent absolute errors. The chart illustrates one stock, year and seed; the four-year tables measure performance across all tickers. Recreate the figure with Matplotlib installed using `python -m benchmark.forecast_case_study`.
+
+The existing predictions support a paired block-bootstrap comparison that resamples contiguous trading dates together across stocks. This would quantify uncertainty in the small patch–daily error gap. New training runs could test feature ablations (remove volume or trailing volatility separately), patch length, or the effect of shared channel encoding. Each experiment should use a fixed validation protocol and report compute cost alongside accuracy. Completing the seven-model comparison requires aligned Random Forest, LSTM and GRU results. A later, untouched evaluation period would allow prospective confirmation of hypotheses developed from the existing test results.

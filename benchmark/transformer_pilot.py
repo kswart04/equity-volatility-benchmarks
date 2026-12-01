@@ -24,9 +24,9 @@ def predict(model, loader):
     return torch.cat([model(x, ticker) for x, ticker, _ in loader])
 
 
-def train_model(model_type, training, validation, target, *, learning_rate=0.001, dropout=0.1, seed=576):
+def train_model(model_type, training, validation, target, *, learning_rate=0.001, dropout=0.1, seed=576, lookback=20):
     torch.manual_seed(seed)
-    model = model_type(dropout=dropout)
+    model = model_type(dropout=dropout, lookback=lookback)
     optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate)
     best_loss = float("inf")
     best_epoch = 0
