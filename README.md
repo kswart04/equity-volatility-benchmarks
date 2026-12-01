@@ -34,6 +34,10 @@ The implementation follows [the shared data specification](docs/data-pipeline.md
 See [Tolga's handoff](docs/data-handoff.md) for prepared-data loading, exact
 preprocessing choices, verified sample counts and baseline results.
 
+To use the already checked dataset immediately, first follow the
+[prepared-data extraction instructions](handoff/README.md). This avoids a new
+Yahoo download and gives everyone the same source snapshot.
+
 With Python 3.12, from this repository's root:
 
 ```bash

@@ -2,6 +2,11 @@
 
 ## Start here
 
+The checked data is included in `handoff/prepared-data-2018-2024.zip`. From the
+repository root, run `python -m zipfile -e handoff/prepared-data-2018-2024.zip .`
+once to create `data/raw` and `data/prepared`. This uses the delivered snapshot
+without downloading revised data. Extract into a fresh checkout or directory.
+
 The prepared data uses the existing models without changes. To use the delivered
 data files, install the requirements and run this from the repository root:
 
