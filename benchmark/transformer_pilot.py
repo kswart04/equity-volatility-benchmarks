@@ -1,4 +1,5 @@
 """Run the 2021 fold pilot with python -m benchmark.transformer_pilot."""
+import argparse
 import copy
 from pathlib import Path
 from time import perf_counter
@@ -23,10 +24,10 @@ def predict(model, loader):
     return torch.cat([model(x, ticker) for x, ticker, _ in loader])
 
 
-def fit(model_type, training, validation, target):
+def fit(model_type, training, validation, target, *, learning_rate=0.001, dropout=0.1):
     torch.manual_seed(576)
-    model = model_type(dropout=0.1)
-    optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
+    model = model_type(dropout=dropout)
+    optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate)
     best_loss = float("inf")
     best_epoch = 0
     start = perf_counter()
@@ -54,6 +55,9 @@ def fit(model_type, training, validation, target):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--search", action="store_true", help="Evaluate the validation grid and select by RMSE")
+    args = parser.parse_args()
     torch.set_num_threads(1)
     root = Path("data/prepared")
     train = make_loader(load_split(root, 2021, "train"), True)
@@ -61,8 +65,21 @@ def main():
     validation = make_loader(split, False)
     target = torch.from_numpy(split["target"])
     rows = [dict(model="Persistence", **score(target, split["metadata"].trailing_volatility_5d))]
+    if args.search:
+        rows = []
     for model_type in (DailyTransformer, PatchTransformer):
-        rows.append(fit(model_type, train, validation, target))
+        if args.search:
+            candidates = []
+            for learning_rate in (0.001, 0.0003):
+                for dropout in (0.1, 0.2):
+                    result = fit(model_type, train, validation, target,
+                                 learning_rate=learning_rate, dropout=dropout)
+                    candidates.append(dict(result, learning_rate=learning_rate, dropout=dropout,
+                                           fold=2021, seed=576, selected=False))
+            min(candidates, key=lambda row: row["rmse"])["selected"] = True
+            rows.extend(candidates)
+        else:
+            rows.append(fit(model_type, train, validation, target))
     print(pd.DataFrame(rows).to_csv(index=False), end="")
 
 
