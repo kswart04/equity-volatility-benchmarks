@@ -28,6 +28,28 @@ Planned reporting includes RMSE and MAE on volatility, QLIKE on squared forecast
 - **Tolga Destici** handles data preparation, leakage checks, and the statistical baselines.
 - **James Vescovo** leads the team and implements Random Forest and the recurrent models, including reproduction of selected baselines from the reference study.
 
+## Data pipeline and statistical baselines
+
+The implementation follows [the shared data specification](docs/data-pipeline.md).
+See [Tolga's handoff](docs/data-handoff.md) for prepared-data loading, exact
+preprocessing choices, verified sample counts and baseline results.
+
+With Python 3.12, from this repository's root:
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.lock.txt
+python -m pytest -q
+python -m benchmark download
+python -m benchmark build
+python -m benchmark baselines
+```
+
+The download is explicit; building and evaluating work offline. Generated files
+are under `data/` and are ignored by Git. If you received the prepared-data handoff,
+you can use its files directly instead of downloading and rebuilding them.
+
 ## References
 
 - [Pragadeeshwaran et al., stock-level volatility forecasting benchmark](https://doi.org/10.1371/journal.pone.0354643)
