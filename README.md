@@ -59,3 +59,5 @@ you can use its files directly instead of downloading and rebuilding them.
 - [Pragadeeshwaran et al., stock-level volatility forecasting benchmark](https://doi.org/10.1371/journal.pone.0354643)
 - [Nie et al., PatchTST](https://arxiv.org/abs/2211.14730)
 - [yfinance, the data acquisition library](https://github.com/ranaroussi/yfinance)
+
+The [Transformer experiment walkthrough](docs/transformers/README.md) covers training, validation, held-out results, and sensitivity to overlapping forecasts.
