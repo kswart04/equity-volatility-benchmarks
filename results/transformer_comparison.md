@@ -27,6 +27,6 @@ The patch Transformer achieved the lowest MAE and RMSE in each regime. Its RMSE 
 
 The patch model also completed inference in about 38% of the daily model's time. Its RMSE advantage over the daily model varied by year. It won all three seeds in both 2021 and 2023, one seed in 2022, and two in 2024. Across seeds, the daily model had slightly lower mean RMSE in 2022 and 2024.
 
-These results support patching when absolute forecast error and inference time are the priorities. GARCH remains competitive when scoring variance forecasts with QLIKE. Adjacent five-day targets overlap, so three-seed variability describes training sensitivity and cannot establish statistical significance. Completing the comparison with recurrent models requires matched LSTM and GRU forecasts. Random Forest forecasts are also outstanding.
+These results support patching when absolute forecast error and inference time are the priorities. GARCH remains competitive when scoring variance forecasts with QLIKE. Adjacent five-day targets overlap, so three-seed variability describes training sensitivity and cannot establish statistical significance. The expanded comparison includes the recurrent and traditional models. [Unified held-out comparison](held_out_comparison.md)
 
 Run `python -m benchmark.compare_forecasts` after extracting the project's prepared data to reproduce the [full metric breakdown](held_out_comparison.csv).

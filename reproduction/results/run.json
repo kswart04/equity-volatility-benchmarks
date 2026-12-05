@@ -1,0 +1,129 @@
+{
+  "input": {
+    "path": "data/raw/prices.csv",
+    "sha256": "58d0662549f482e8a11f6d18371fd646cdbcee8b01d9b62f2b198103d7b68909",
+    "start_inclusive": "2018-01-01",
+    "end_exclusive": "2024-12-31",
+    "first_price_date": "2018-01-02",
+    "last_price_date": "2024-12-30",
+    "price_rows": 17600,
+    "return_sessions_per_ticker": 1759
+  },
+  "tickers": [
+    "AAPL",
+    "MSFT",
+    "GOOGL",
+    "AMZN",
+    "TSLA",
+    "JPM",
+    "GS",
+    "BAC",
+    "XOM",
+    "CVX"
+  ],
+  "feature_columns": [
+    "ret_lag1",
+    "ret_lag2",
+    "ret_lag3",
+    "ret_lag4",
+    "ret_lag5",
+    "rv_lag1",
+    "rv_lag2",
+    "rv_lag3",
+    "rv_lag4",
+    "rv_lag5",
+    "volume_norm",
+    "sector_code"
+  ],
+  "sector_codes_by_ticker": {
+    "AAPL": 3,
+    "MSFT": 3,
+    "GOOGL": 3,
+    "AMZN": 3,
+    "TSLA": 0,
+    "JPM": 2,
+    "GS": 2,
+    "BAC": 2,
+    "XOM": 1,
+    "CVX": 1
+  },
+  "scaler": "StandardScaler fitted separately on each ticker's training rows for each protocol",
+  "random_forest": {
+    "bootstrap": true,
+    "ccp_alpha": 0.0,
+    "criterion": "squared_error",
+    "max_depth": 8,
+    "max_features": 1.0,
+    "max_leaf_nodes": null,
+    "max_samples": null,
+    "min_impurity_decrease": 0.0,
+    "min_samples_leaf": 5,
+    "min_samples_split": 2,
+    "min_weight_fraction_leaf": 0.0,
+    "monotonic_cst": null,
+    "n_estimators": 200,
+    "n_jobs": 1,
+    "oob_score": false,
+    "random_state": 42,
+    "verbose": 0,
+    "warm_start": false
+  },
+  "notebook_test_fraction": 0.2,
+  "protocols": {
+    "notebook_replay": {
+      "return_offsets": [
+        -3,
+        -2,
+        -1,
+        0,
+        1
+      ],
+      "split": "floor(0.8 * labeled rows) per ticker, without a purge"
+    },
+    "forward_5d_adaptation": {
+      "return_offsets": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "split": "same first test origin, with training targets ending strictly before it"
+    }
+  },
+  "target": {
+    "window": 5,
+    "std_ddof": 1,
+    "annualization_sessions": 252
+  },
+  "metrics": {
+    "aggregation": "Unweighted mean of per-ticker losses",
+    "matched_origins": "Both models scored on the forward adaptation's test dates with their own targets",
+    "qlike_ratio": "actual^2 / (prediction^2 + 1e-12)"
+  },
+  "mean_metrics": {
+    "notebook_replay": {
+      "rmse": 0.08915923465188537,
+      "mae": 0.061364645342746084,
+      "qlike": 0.3104943477036568,
+      "matched_rmse": 0.08916460444773643,
+      "matched_mae": 0.06124269580266881,
+      "matched_qlike": 0.3104918903866375
+    },
+    "forward_5d_adaptation": {
+      "rmse": 0.13633960236253673,
+      "mae": 0.10319276114216325,
+      "qlike": 0.5865033860996518,
+      "matched_rmse": 0.13633960236253673,
+      "matched_mae": 0.10319276114216325,
+      "matched_qlike": 0.5865033860996518
+    }
+  },
+  "versions": {
+    "python": "3.12.14",
+    "numpy": "2.5.5",
+    "pandas": "3.1.2",
+    "scikit_learn": "1.9.1",
+    "exchange_calendars": "4.13.4"
+  }
+}

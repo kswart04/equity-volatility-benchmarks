@@ -12,7 +12,7 @@ Models forecast the annualized sample standard deviation of returns over the nex
 
 - Historical volatility persistence
 - GARCH(1,1)
-- Random Forest
+- Random Forest, Ridge Regression, and XGBoost
 - LSTM and GRU
 - Standard Transformer and compact PatchTST-based Transformer
 
@@ -20,7 +20,7 @@ Models forecast the annualized sample standard deviation of returns over the nex
 
 The expanding-window evaluation holds out 2021, 2022, 2023, and 2024 in separate rounds. Each test year follows one validation year. Models are scored on the same eligible stock-date pairs, and samples whose target windows cross split boundaries are excluded. Scaling and per-stock regime thresholds are estimated from training data only.
 
-Planned reporting includes RMSE and MAE on volatility, QLIKE on squared forecasts and targets, regime sample counts, variability across neural training seeds, training and inference times, and neural parameter counts.
+The benchmark reports RMSE and MAE on volatility, QLIKE on squared forecasts and targets, regime sample counts, variability across neural training seeds, training and inference times, and model sizes.
 
 ## Team
 
@@ -61,3 +61,7 @@ you can use its files directly instead of downloading and rebuilding them.
 - [yfinance, the data acquisition library](https://github.com/ranaroussi/yfinance)
 
 The [Transformer experiment walkthrough](docs/transformers/README.md) covers training, validation, held-out results, and sensitivity to overlapping forecasts.
+
+The [recurrent and traditional ML walkthrough](docs/recurrent-and-ml/README.md) covers the unified results, forecast sensitivity, training cost, and figure regeneration.
+
+The [reference study reproduction](reproduction/README.md) contains the notebook audit and the two Random Forest runs.

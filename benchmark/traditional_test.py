@@ -2,7 +2,6 @@
 
 import argparse
 from functools import partial
-import json
 from pathlib import Path
 
 from sklearn.ensemble import RandomForestRegressor
@@ -10,8 +9,8 @@ from sklearn.linear_model import Ridge
 
 from models.traditional import PREDICTION_FLOOR, SEED
 
-from .io import load_split, sha256
-from .recurrent_test import TEST_YEARS, benchmark_environment, write_test_results
+from .forecast_results import TEST_YEARS, benchmark_environment, run_test
+from .io import load_split
 from .traditional_pilot import MODELS, fit_and_evaluate_model
 
 
@@ -24,20 +23,12 @@ def model_size(model):
     return len(model.get_booster().trees_to_dataframe()), "tree thresholds and leaf values"
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data", type=Path, default=Path("data/prepared"))
-    parser.add_argument("--configs", type=Path, default=Path("results/selected_model_configs.json"))
-    parser.add_argument("--output", type=Path, default=Path("results"))
-    args = parser.parse_args()
-
-    configs = json.loads(args.configs.read_text(encoding="utf-8"))["traditional"]
+def evaluate(prepared, configs, config_hash):
     environment = benchmark_environment(("numpy", "pandas", "scikit-learn", "xgboost", "threadpoolctl"))
-    config_hash = sha256(args.configs)
     runs, predictions = [], []
     for year in TEST_YEARS:
-        train = load_split(args.data, year, "train")
-        test = load_split(args.data, year, "test")
+        train = load_split(prepared, year, "train")
+        test = load_split(prepared, year, "test")
         for name, trainer in MODELS:
             settings = configs[name]
             model, stats, forecast = fit_and_evaluate_model(name, partial(trainer, **settings), train, test)
@@ -49,9 +40,17 @@ def main():
                 prediction_floor=None if isinstance(model, RandomForestRegressor) else PREDICTION_FLOOR,
             ))
             predictions.append(forecast.assign(**keys, model=name))
-            print(year, name, flush=True)
+            print(f"Finished {name}, seed {SEED}, fold {year}.", flush=True)
+    return runs, predictions
 
-    write_test_results(args.output, "traditional", runs, predictions)
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--data", type=Path, default=Path("data/prepared"))
+    parser.add_argument("--configs", type=Path, default=Path("results/selected_model_configs.json"))
+    parser.add_argument("--output", type=Path, default=Path("results"))
+    args = parser.parse_args()
+    run_test(args.output, "traditional", args.data, args.configs, evaluate)
 
 
 if __name__ == "__main__":

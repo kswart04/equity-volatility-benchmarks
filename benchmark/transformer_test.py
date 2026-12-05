@@ -7,6 +7,7 @@ import torch
 
 from models.volatility import DailyTransformer, PatchTransformer
 from .baselines import score
+from .forecast_results import SEEDS, TEST_YEARS
 from .io import load_split
 from .transformer_pilot import make_loader, predict, train_model
 
@@ -15,14 +16,14 @@ def main():
     torch.set_num_threads(1)
     root = Path("data/prepared")
     runs, predictions = [], []
-    for year in range(2021, 2025):
+    for year in TEST_YEARS:
         train = make_loader(load_split(root, year, "train"), True)
         val = load_split(root, year, "validation")
         validation = make_loader(val, False)
         test = load_split(root, year, "test")
         loader = make_loader(test, False)
         for model_type, lr in ((DailyTransformer, 0.001), (PatchTransformer, 0.0003)):
-            for seed in (576, 577, 578):
+            for seed in SEEDS:
                 model, stats = train_model(model_type, train, validation, torch.from_numpy(val["target"]),
                                            learning_rate=lr, dropout=0.1, seed=seed)
                 start = perf_counter()
