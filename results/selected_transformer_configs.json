@@ -1,0 +1,22 @@
+{
+  "selection": {
+    "fold": 2021,
+    "split": "validation",
+    "seed": 576,
+    "metric": "rmse",
+    "training_years": [2018, 2019],
+    "validation_year": 2020
+  },
+  "transformer": {
+    "DailyTransformer": {
+      "learning_rate": 0.001,
+      "dropout": 0.1,
+      "lookback": 20
+    },
+    "PatchTransformer": {
+      "learning_rate": 0.0003,
+      "dropout": 0.1,
+      "lookback": 20
+    }
+  }
+}

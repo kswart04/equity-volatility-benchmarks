@@ -16,6 +16,7 @@ from models.traditional import (
 )
 
 from .baselines import score
+from .environment import CPU_THREADS
 from .io import load_split
 
 
@@ -34,7 +35,7 @@ def evaluate_model(name, trainer, train, split):
 
 def fit_and_evaluate_model(name, trainer, train, split):
     """Fit and forecast on one CPU thread, timing each step with feature conversion."""
-    with threadpool_limits(limits=1):
+    with threadpool_limits(limits=CPU_THREADS):
         start = perf_counter()
         model = trainer(train)
         fit_seconds = perf_counter() - start

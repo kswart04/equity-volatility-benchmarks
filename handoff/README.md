@@ -1,18 +1,20 @@
-# Prepared data for Keanu and James
+# Prepared-data handoff
 
 `prepared-data-2018-2024.zip` contains the exact Yahoo Finance raw CSV, all four
 model-ready evaluation folds, sample and check reports, and statistical baseline
 results. It excludes Python environments and Yahoo cookie/timezone caches.
 
-From this repository's root, extract it once with Python (no downloads needed):
+Use Python 3.12 from the project root. Verify the SHA-256 digest, then extract
+the archive once into a fresh checkout or submission copy.
 
-```bash
+```sh
+python -c "from hashlib import sha256; from pathlib import Path; p = Path('handoff/prepared-data-2018-2024.zip'); assert sha256(p.read_bytes()).hexdigest() == p.with_suffix('.sha256').read_text().split()[0]"
 python -m zipfile -e handoff/prepared-data-2018-2024.zip .
 ```
 
-Then follow [the handoff instructions](../docs/data-handoff.md) to install the
-dependencies and load `data/prepared`. The models do not need any changes.
-Raw/prepared files remain ignored by Git; the small archive is the shared snapshot.
+The archive supplies the project snapshot offline. Extracted raw and prepared
+files are ignored by Git. [Environment setup](../README.md#set-up-the-project) ·
+[Data layout](../docs/data-handoff.md)
 
 Archive SHA-256: recorded in `prepared-data-2018-2024.sha256` beside this file.
 The archive's manifest also contains hashes for all original dataset exports.

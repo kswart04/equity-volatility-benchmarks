@@ -1,22 +1,22 @@
 # Reference study implementation audit
 
-The audit inspected the attached `Volatility_Analysis_Colab.ipynb` and its saved
-outputs. Cell numbers here count all cells from one, including Markdown cells.
-The attachment's SHA-256 is
+The original audit inspected the supplied `Volatility_Analysis_Colab.ipynb`
+and its saved outputs. Cell numbers here count from one, including Markdown
+cells. The audit recorded the attachment's SHA-256 as
 `68350d5d2ab2e65b94d0ecedacb3cdbba3349dd1f5837bea5fd6d9bb9bf4232`.
-The paper links to the authors' repository, which lists a notebook of the same
-name. The saved Random Forest averages round to the values in the published
-Table 2. [Paper](https://doi.org/10.1371/journal.pone.0354643) ·
-[Authors' notebook](https://github.com/pragadeeshwaran7/Volatality_analysis/blob/main/Volatility_Analysis_Colab.ipynb) ·
+The authors' public revision confirms the target shift, Random Forest inputs,
+chronological split, and saved averages. Those averages round to the values
+in Table 2. [Paper](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0354643) ·
+[Reviewed notebook revision](https://github.com/pragadeeshwaran7/Volatality_analysis/blob/150f232d479ba47d5bf58efcb63363588353a8e2/Volatility_Analysis_Colab.ipynb) ·
 [Table 2](https://doi.org/10.1371/journal.pone.0354643.t002)
 
 ## Target alignment
 
 Let `r[t]` be the adjusted-close log return known at the close of trading session
 `t`. In cell 6, `rv[t]` is the sample standard deviation of `r[t−4]` through
-`r[t]`, annualized by `sqrt(252)`. The paper describes a target covering the
-five sessions immediately after the origin. The source code constructs these
-two different windows. [Paper, Data and Modelling Framework](https://doi.org/10.1371/journal.pone.0354643)
+`r[t]`, annualized by `sqrt(252)`. The notebook shifts that trailing statistic
+forward by one session. The adaptation uses the five sessions after the
+origin, as described in the paper. [Paper, data and modelling framework](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0354643)
 
 | Protocol | Label on day `t` | Return window | Returns known by close of `t` |
 | --- | --- | --- | ---: |
@@ -84,6 +84,10 @@ specification and selected model settings. [Paper](https://doi.org/10.1371/journ
 | Regimes | Cell 24 fits three K-means clusters per stock on full-period trailing five-day RV, including held-out observations. It orders clusters by volatility and skips stock/regime groups with fewer than five forecasts. | Per-stock training percentiles (33rd and 67th) of trailing 20-day RV define regime boundaries for each fold. |
 | GARCH | Cell 9 refits GARCH and GJR-GARCH on rolling 252-session windows and saves annualized one-step volatility. The paper describes the rolling estimation and reports VaR calibration. | GARCH(1,1) parameters are fitted per training fold and frozen, with causal state updates and an average of five future conditional variances. |
 
+The replay and forward adaptation preserve the notebook's QLIKE calculation,
+which adds `1e-12` to forecast variance. The main benchmark floors both the
+realized and forecast variances at `1e-12` before taking their ratio.
+
 Cell 21 reports error and risk metrics for RF, LSTM and GRU. Its risk test uses
 returns on the forecast's index date. The GARCH VaR helper is defined in cell 9
 and has no call in the notebook. The GARCH and GJR-GARCH calibration figures in
@@ -105,7 +109,7 @@ calibration metrics for the two GARCH models. [PLOS One, Table 2](https://doi.or
 [Table 3](https://doi.org/10.1371/journal.pone.0354643.t003) ·
 [Table 5](https://doi.org/10.1371/journal.pone.0354643.t005)
 
-## What the main benchmark shows so far
+## Comparison with the main benchmark
 
 The existing held-out RF, GRU and LSTM runs share 9,850 stock-date pairs, with
 identical targets and regimes. The table gives per-year RMSE pooled over stock
@@ -127,13 +131,16 @@ calibration holds requires a VaR or ES backtest with aligned subsequent returns.
 
 ## Verification and interpretation
 
-Both target windows were checked for every labeled row and ticker by directly
-indexing the raw returns and recomputing the sample standard deviation. The
-replay's losses also match runs of the original RF preprocessing and training
-functions on the same handoff input within floating-point tolerance. Compared
-with the cached Colab output, the largest absolute stock-level RMSE difference
-is about 0.000022. Aggregate replay RMSE, MAE and QLIKE all match Table 2 at four
-decimal places. That agreement is evidence about the notebook's overlapping
-label. The [forward adaptation](README.md) measures the stated five-session
-horizon with a purged split and belongs alongside the replay as a separate
-result.
+A fresh offline run reproduced the archived metrics and run metadata exactly.
+An independent check rebuilt returns from adjusted closes and verified the
+target windows, feature lags, and split boundaries for all 34,940 labeled rows
+across both protocols and all ten stocks. The forward test dates were a subset
+of the replay's test dates for every stock, with 346 shared origins per stock.
+
+The replay's losses also match the notebook's Random Forest preprocessing and
+training functions on the handoff input within floating-point tolerance.
+Compared with the cached Colab output, the largest absolute stock-level RMSE
+difference is about 0.000022. At four decimal places, the replay's three mean
+losses match Table 2 under the notebook's overlapping label. The matched-date
+adaptation is a separate experiment with forward targets and training labels
+ending before the first test origin. [Matched-date results](README.md)

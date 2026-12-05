@@ -7,50 +7,64 @@ from pathlib import Path
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.linear_model import Ridge
 
-from models.traditional import PREDICTION_FLOOR, SEED
+from models.traditional import PREDICTION_FLOOR
 
-from .forecast_results import TEST_YEARS, benchmark_environment, run_test
+from .forecast_results import CONFIG_FILENAMES, FAMILY_MODEL_SEEDS, SEEDS, TEST_YEARS, run_test
 from .io import load_split
 from .traditional_pilot import MODELS, fit_and_evaluate_model
+
+
+PRIMARY_MODEL_SEEDS = FAMILY_MODEL_SEEDS["traditional"]
+STOCHASTIC_MODELS = ("RandomForest", "XGBoost")
+ROBUSTNESS_MODEL_SEEDS = PRIMARY_MODEL_SEEDS | {name: SEEDS for name in STOCHASTIC_MODELS}
 
 
 def model_size(model):
     """Count fitted values using a definition appropriate to each estimator."""
     if isinstance(model, Ridge):
-        return model.coef_.size + 1, "coefficients plus intercept"
+        return model.coef_.size + 1, "regression coefficients plus intercept"
     if isinstance(model, RandomForestRegressor):
-        return sum(tree.tree_.node_count for tree in model.estimators_), "tree thresholds and leaf values"
-    return len(model.get_booster().trees_to_dataframe()), "tree thresholds and leaf values"
+        return sum(tree.tree_.node_count for tree in model.estimators_), "Random Forest tree nodes"
+    return len(model.get_booster().trees_to_dataframe()), "XGBoost tree nodes"
 
 
-def evaluate(prepared, configs, config_hash):
-    environment = benchmark_environment(("numpy", "pandas", "scikit-learn", "xgboost", "threadpoolctl"))
+def evaluate(prepared, configs, config_hash, *, years=TEST_YEARS, model_seeds=PRIMARY_MODEL_SEEDS):
     runs, predictions = [], []
-    for year in TEST_YEARS:
+    for year in years:
         train = load_split(prepared, year, "train")
         test = load_split(prepared, year, "test")
         for name, trainer in MODELS:
-            settings = configs[name]
-            model, stats, forecast = fit_and_evaluate_model(name, partial(trainer, **settings), train, test)
-            count, definition = model_size(model)
-            keys = dict(fold=year, seed=SEED)
-            runs.append(dict(
-                **keys, split="test", **stats, **settings, config_sha256=config_hash, **environment,
-                parameters=count, parameter_definition=definition,
-                prediction_floor=None if isinstance(model, RandomForestRegressor) else PREDICTION_FLOOR,
-            ))
-            predictions.append(forecast.assign(**keys, model=name))
-            print(f"Finished {name}, seed {SEED}, fold {year}.", flush=True)
+            for seed in model_seeds[name]:
+                settings = configs[name]
+                if name in STOCHASTIC_MODELS:
+                    settings = settings | {"random_state": seed}
+                model, stats, forecast = fit_and_evaluate_model(name, partial(trainer, **settings), train, test)
+                count, definition = model_size(model)
+                keys = dict(fold=year, seed=seed)
+                runs.append(dict(
+                    **keys, split="test", **stats, **settings, config_sha256=config_hash,
+                    parameters=count, parameter_definition=definition, model_size=count, size_definition=definition,
+                    prediction_floor=None if isinstance(model, RandomForestRegressor) else PREDICTION_FLOOR,
+                ))
+                predictions.append(forecast.assign(**keys, model=name))
+                print(f"Finished {name}, seed {seed}, fold {year}.", flush=True)
     return runs, predictions
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, default=Path("data/prepared"))
-    parser.add_argument("--configs", type=Path, default=Path("results/selected_model_configs.json"))
+    parser.add_argument("--configs", type=Path, default=Path("results") / CONFIG_FILENAMES["traditional"])
     parser.add_argument("--output", type=Path, default=Path("results"))
+    parser.add_argument("--multi-seed", action="store_true",
+                        help="Run extra Random Forest and XGBoost seeds under traditional_seed_robustness")
     args = parser.parse_args()
-    run_test(args.output, "traditional", args.data, args.configs, evaluate)
+    if args.multi_seed:
+        output = args.output / "traditional_seed_robustness"
+        run_test(output, "traditional", args.data, args.configs,
+                 partial(evaluate, model_seeds=ROBUSTNESS_MODEL_SEEDS), model_seeds=ROBUSTNESS_MODEL_SEEDS)
+    else:
+        run_test(args.output, "traditional", args.data, args.configs, evaluate)
 
 
 if __name__ == "__main__":

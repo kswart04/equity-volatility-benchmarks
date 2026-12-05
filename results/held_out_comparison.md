@@ -6,20 +6,32 @@ the lowest QLIKE. Among the seven core models, GRU had the lowest RMSE.
 Every model and seed was scored on the same 9,850 stock-date pairs across four
 test years. RMSE and MAE use annualized decimal volatility. QLIKE uses squared
 volatility. For each Transformer and recurrent model, we pooled all four years
-within each seed and averaged the three seed scores. The traditional estimators
-use one seed each. [Full results by year, regime, and schedule](held_out_comparison.csv)
+within each seed and averaged the three seed scores. Each traditional model
+uses seed 576, and each statistical baseline contributes one deterministic
+score. [Full results by year, regime, and schedule](held_out_comparison.csv)
 
-| Model | RMSE | MAE | QLIKE |
-| --- | ---: | ---: | ---: |
-| Persistence | 0.18854 | 0.13213 | 1.58773 |
-| GARCH | 0.15102 | 0.11264 | **0.46655** |
-| Daily Transformer | 0.14875 | 0.10386 | 0.52545 |
-| PatchTST | 0.14637 | 0.10337 | 0.54529 |
-| Random Forest | 0.14652 | 0.10327 | 0.51522 |
-| LSTM | 0.14665 | **0.10255** | 0.53870 |
-| GRU | 0.14602 | 0.10285 | 0.51922 |
-| Ridge Regression | 0.14764 | 0.10458 | 0.63009 |
-| XGBoost | **0.14492** | 0.10278 | 0.51402 |
+| Model | Seeds | RMSE | RMSE seed SD | MAE | QLIKE |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Persistence | 1 | 0.18854 | — | 0.13213 | 1.58773 |
+| GARCH | 1 | 0.15102 | — | 0.11264 | **0.46655** |
+| Daily Transformer | 3 | 0.14875 | 0.00073 | 0.10386 | 0.52545 |
+| PatchTST | 3 | 0.14637 | 0.00097 | 0.10337 | 0.54529 |
+| Random Forest | 1 | 0.14652 | — | 0.10327 | 0.51522 |
+| LSTM | 3 | 0.14665 | 0.00098 | **0.10255** | 0.53870 |
+| GRU | 3 | 0.14602 | 0.00092 | 0.10285 | 0.51922 |
+| Ridge Regression | 1 | 0.14764 | — | 0.10458 | 0.63009 |
+| XGBoost | 1 | **0.14492** | — | 0.10278 | 0.51402 |
+
+An em dash marks a sample standard deviation that is undefined with one
+score. Seed standard deviations describe training variability on the same
+held-out observations. Market-sample uncertainty concerns how scores would
+vary across different market observations, with dependence from overlapping
+targets and stocks observed on the same dates.
+
+The per-stock CSV gives all three metrics for all ten tickers and nine models.
+Each row covers 985 eligible dates. The scores pool the test years for each
+seed before averaging across seeds. Missing seed standard deviations are
+blank. [Per-stock results](held_out_per_stock.csv)
 
 ## Sensitivity to overlapping targets
 
@@ -43,13 +55,47 @@ respective overall metrics in three of the five schedules. PatchTST led on
 RMSE in the first schedule. The schedules reuse the same market history, so
 these results describe how rankings vary with the choice of forecast dates.
 
+## Paired block-bootstrap intervals
+
+The bootstrap uses the saved forecasts on 985 trading dates and 9,850
+stock-date pairs. Within each test year it samples overlapping blocks of
+consecutive trading dates with replacement, then trims the final drawn block
+to preserve that year's date count. All ten stocks on a date and every model
+and seed share each draw. The procedure scores each seed on the pooled sampled
+rows across years and averages the seed scores afterward. [Moving-block bootstrap reference](https://doi.org/10.1214/aos/1176347265)
+
+Each difference is XGBoost minus the comparator. Negative values favor XGBoost.
+The default uses 20 trading days per block, 2,000 replications, and bootstrap
+seed 202412. The 95% intervals are the 2.5th and 97.5th percentiles of the
+paired differences. The CSV also reports sensitivity to 5- and 10-day blocks.
+[All bootstrap results](bootstrap_comparison.csv)
+
+At all three block lengths, the RMSE intervals fall below zero against Ridge,
+the Daily Transformer, and GARCH. The RMSE intervals against Random Forest,
+LSTM, GRU, and PatchTST include zero. The QLIKE intervals against GARCH are
+above zero at all three block lengths. These are exploratory, unadjusted comparisons. The
+intervals describe uncertainty conditional on the fitted models and the
+2021–2024 evaluation period. Claims of superiority under future market
+conditions require new evidence.
+
+![Paired 95% RMSE intervals for XGBoost minus each comparator](bootstrap_rmse_intervals.png)
+
+Regenerate the checked-in sensitivity table and the main 20-day interval plot
+with this command. Running the command without flags gives the 20-day results.
+
+```sh
+python -m benchmark.bootstrap_comparison --block-length 20 --block-length 10 --block-length 5
+```
+
 ## Regenerate the comparison
 
 From the repository root, use the project environment and extract the
 prepared-data handoff if needed. The command reads the saved predictions and
-checks every model and seed against the baseline keys, targets, and regimes.
-The CSV includes sample counts and standard deviations across training seeds
-where multiple seeds are available. [Prepared-data handoff](../handoff/README.md)
+checks the 60 required learned-model runs against the frozen settings and
+every model and seed against the baseline keys, targets, and regimes. The CSV
+includes `seed_count` and leaves undefined standard deviations blank. The
+terminal displays those values as `N/A`. The command also writes
+`held_out_per_stock.csv`. [Prepared-data handoff](../handoff/README.md)
 
 ```sh
 python -m benchmark.compare_forecasts

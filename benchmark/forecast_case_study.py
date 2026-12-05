@@ -3,33 +3,29 @@ from pathlib import Path
 
 import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
-import numpy as np
 import pandas as pd
 
-from .compare_forecasts import load_saved_forecasts, validate_run_coverage
+from .compare_forecasts import align_forecasts, load_saved_forecasts
 from .plot_results import MODEL_COLORS, MODEL_LABELS, PLOT_STYLE, save_figure
 
 
 def main():
     plt.switch_backend("Agg")
     results = Path("results")
-    baseline, forecasts, runs = load_saved_forecasts(results)
-    validate_run_coverage(forecasts, runs)
-    baseline = baseline.query("ticker == 'AAPL' and fold == 2022").set_index("date").sort_index()
+    baseline, forecasts = align_forecasts(*load_saved_forecasts(results))
+    fold, ticker, seed = 2022, "AAPL", 576
+    levels = ("fold", "ticker")
+    case = baseline.xs((fold, ticker), level=levels)[["target", "garch"]].copy()
     comparison_models = ["XGBoost", "GRUModel", "LSTMModel"]
     case_models = ["PatchTransformer", *comparison_models]
-    selected = forecasts.query("ticker == 'AAPL' and fold == 2022 and seed == 576")
-    selected = selected.loc[selected.model.isin(case_models)]
-    predictions = selected.pivot(index="date", columns="model", values="forecast")[case_models].sort_index()
-    if not predictions.index.equals(baseline.index) or not np.isfinite(predictions.to_numpy()).all():
-        raise ValueError("AAPL case study requires complete, finite forecasts on the same dates")
-    case = baseline.join(predictions, validate="one_to_one")
+    for model in case_models:
+        case[model] = forecasts[model, seed].xs((fold, ticker), level=levels)
     dates = pd.to_datetime(case.index)
     maximum = case[["target", "garch", *case_models]].max().max() * 100
 
     with plt.rc_context(PLOT_STYLE):
         figure, axes = plt.subplots(3, 1, sharex=True, figsize=(10.7, 8.5), layout="constrained")
-        figure.suptitle("AAPL in 2022  |  Five-day volatility forecasts", weight="bold", fontsize=15)
+        figure.suptitle(f"{ticker} in {fold}  |  Five-day volatility forecasts", weight="bold", fontsize=15)
         for ax, models, title in (
             (axes[0], ["garch", "PatchTransformer"], "GARCH and PatchTST"),
             (axes[1], comparison_models, "XGBoost, GRU, and LSTM"),
@@ -51,8 +47,8 @@ def main():
         axes[2].axhline(0, color="#87929b", linewidth=0.9)
         axes[2].grid(axis="y")
         axes[2].set(title="20-forecast rolling MAE advantage over GARCH",
-                    ylabel="GARCH MAE minus model (pp)", xlabel="Forecast date  ·  Learned-model seed 576",
-                    xlim=(pd.Timestamp("2022-01-01"), pd.Timestamp("2022-12-31")))
+                    ylabel="GARCH MAE minus model (pp)", xlabel=f"Forecast date  ·  Learned-model seed {seed}",
+                    xlim=(pd.Timestamp(f"{fold}-01-01"), pd.Timestamp(f"{fold}-12-31")))
         axes[2].legend(loc="upper left", ncols=4, fontsize=9)
         axes[2].xaxis.set_major_locator(mdates.MonthLocator(interval=2))
         axes[2].xaxis.set_major_formatter(mdates.DateFormatter("%b"))

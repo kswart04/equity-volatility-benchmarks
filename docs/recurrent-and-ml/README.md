@@ -57,7 +57,10 @@ lowest QLIKE overall. [Full scores and seed variability](../../results/held_out_
 All three losses are lower-is-better. RMSE and MAE use annualized decimal
 volatility. QLIKE evaluates the ratio of observed to forecast variance. Each
 neural score pools the four test folds within a seed, then averages the scores
-from seeds 576, 577, and 578. Traditional scores use one seed.
+from seeds 576, 577, and 578. Traditional models use seed 576, and each
+statistical baseline contributes one deterministic score. The comparison CSV
+records `seed_count` and leaves seed standard deviations blank for these
+single-score rows. The terminal displays them as `N/A`.
 
 ## 3. Does GRU outperform LSTM?
 
@@ -66,7 +69,9 @@ LSTM had lower mean MAE (0.10255 vs. 0.10285), even though GRU had lower MAE in
 two paired seeds. The RMSE difference of about 0.00063 is smaller than either
 model's sample standard deviation across seeds (0.00092 for GRU and 0.00098 for
 LSTM). The seed scores describe sensitivity to training randomness on the same
-test dates. [Recurrent forecasts](../../results/recurrent_test_predictions.csv.gz) ·
+test dates. Market-sample uncertainty concerns changes in scores across market
+observations. Overlapping five-day targets and the shared trading dates across
+stocks make those observations dependent. [Recurrent forecasts](../../results/recurrent_test_predictions.csv.gz) ·
 [Recurrent run log](../../results/recurrent_test_runs.csv)
 
 | Seed | GRU RMSE | LSTM RMSE | GRU MAE | LSTM MAE | GRU QLIKE | LSTM QLIKE |
@@ -83,42 +88,65 @@ had lower mean RMSE and QLIKE than LSTM. [Scores by year and schedule](../../res
 
 PatchTST had lower overall RMSE than LSTM and the Daily Transformer. GRU had
 lower RMSE than both Transformers. LSTM led both Transformers on MAE, and GRU
-led both on QLIKE. PatchTST was the fastest neural model in the saved runs,
-with a mean fit time of 4.15 seconds and a mean inference time of 22.3 ms per
-test fold. The Daily Transformer logged 8.04 seconds and 58.8 ms. The recurrent
-runs used the same recorded single-threaded Intel Core Ultra 9 288V setup as
-the traditional runs. The Transformer walkthrough reports single-threaded
-timings, and its run logs omit the CPU model. Cross-family elapsed times are
-descriptive. [Transformer runs](../../results/transformer_test_runs.csv) ·
-[Recurrent runs](../../results/recurrent_test_runs.csv) ·
-[Traditional runs](../../results/traditional_test_runs.csv) ·
-[Transformer timing notes](../transformers/README.md)
+led both on QLIKE.
 
-| Model | Mean fit time (s) | Mean test inference (ms) | Recorded size | Overall RMSE |
-| --- | ---: | ---: | --- | ---: |
-| Ridge | 0.0069 | 0.56 | 70 coefficients plus intercept | 0.14764 |
-| XGBoost | 0.995 | 5.76 | 2,981 tree nodes | **0.14492** |
-| PatchTST | 4.15 | 22.32 | 20,713 trainable parameters | 0.14637 |
-| Daily Transformer | 8.04 | 58.83 | 19,113 trainable parameters | 0.14875 |
-| LSTM | 19.42 | 137.30 | 31,465 trainable parameters | 0.14665 |
-| GRU | 34.05 | 158.71 | 23,913 trainable parameters | 0.14602 |
-| Random Forest | 44.08 | 67.33 | 120,965 tree nodes | 0.14652 |
+### Computational cost on a single CPU thread
 
-Times average four fold runs for each traditional model and twelve fold–seed
-runs for each neural model. Inference covers a full test fold with 2,450–2,470
-rows. Neural fit times include validation and early stopping. Tree counts are
-mean node counts across fitted ensembles. Each size entry uses its estimator's
-own representation.
+The timing experiment runs all nine models sequentially on the same machine.
+It uses the frozen settings and seed 576 for every learned model, with one
+measurement per model and fold. The deterministic baselines need no seed.
+The archived Transformer run logs omit the CPU model, so cross-family timing
+comparisons use this separate rerun. The recorded setup was an Intel Core
+Ultra 9 288V on Windows 11 with Python 3.12.14, running on one CPU thread.
+[Per-fold timing runs](../../results/timing_cpu/timing_runs.csv) ·
+[Timing summary](../../results/timing_cpu/timing_summary.csv) ·
+[Recorded hardware and package versions](../../results/timing_cpu/timing_environment.json)
 
-![Training time on a log scale versus held-out RMSE for the seven learned models](../../results/training_cost_rmse.png)
+| Model | Mean fit time (s) | Mean inference time (ms) | Model size | Size definition |
+| --- | ---: | ---: | ---: | --- |
+| Persistence | — | 0.09 | 0 | No fitted coefficients |
+| GARCH | 0.1393 | 108.15 | 30 | GARCH coefficients across ten stock models |
+| Random Forest | 38.53 | 38.26 | 120,965 | Random Forest tree nodes |
+| Ridge | 0.0045 | 0.37 | 71 | Regression coefficients plus intercept |
+| XGBoost | 0.7803 | 3.67 | 2,981 | XGBoost tree nodes |
+| LSTM | 16.29 | 85.47 | 31,465 | Trainable neural network parameters |
+| GRU | 28.80 | 120.33 | 23,913 | Trainable neural network parameters |
+| Daily Transformer | 22.39 | 155.77 | 19,113 | Trainable neural network parameters |
+| PatchTST | 16.33 | 118.50 | 20,713 | Trainable neural network parameters |
 
-Ridge and XGBoost form the measured fit-time/RMSE frontier. Ridge had the
-shortest fit and inference times, with RMSE about 1.9% above XGBoost. XGBoost
-had better overall RMSE, MAE, and QLIKE than Random Forest and
-took about one second to fit per fold on the same recorded setup. GRU had fewer
-trainable parameters than LSTM and took longer to fit. Its runs averaged 14.1
-epochs compared with LSTM's 11.5, so parameter count alone gives an incomplete
-picture of training cost.
+The clock measures wall time using prepared inputs. It excludes disk reads,
+split loading, metric calculation, and output writing. Neural fit time includes
+model and optimizer setup, validation, early stopping, and checkpoint
+restoration. Neural inference includes test-batch iteration. Traditional fit
+and inference include feature conversion, with inference also applying any
+forecast floor. These learned-model inference times cover 2,450–2,470 test
+forecasts per fold.
+
+GARCH fit time sums the ten stock-level fits within a fold. Its inference time
+includes the causal pass from the first observed return through the last test
+origin and the alignment of forecasts to the test rows. This includes the
+state warmup needed before the test period. Persistence copies the prepared
+trailing five-day volatility for the same test rows and has no fitting step.
+Each `model_size` is reported in the units of its `size_definition`. GARCH
+counts three fitted coefficients per stock and excludes the updated variance
+state. Tree sizes average node counts across the fitted ensembles for the four
+folds.
+
+The figure pairs the single-seed fit timings with the published held-out
+RMSE. Persistence appears in the table because fit time is undefined for its
+forecast rule and the plot uses a logarithmic time axis.
+
+![Single-threaded CPU fit time versus held-out RMSE](../../results/training_cost_rmse.png)
+
+Run this command from the repository root with the locked dependencies and
+prepared data.
+
+```sh
+python -m benchmark.timing --output results/timing-rerun
+```
+
+Add `--fold 2021` for a single-fold run. The command writes fresh timing files
+to its own directory alongside the saved accuracy results.
 
 ## 5. Which models handle high volatility best?
 
@@ -147,6 +175,10 @@ The stock-level ranks can differ from the pooled ranks because pooled RMSE
 gives more weight to large absolute errors. [Figure calculations](../../benchmark/plot_results.py)
 
 ![Ten-stock RMSE heatmap with the best model highlighted in each row](../../results/stock_rmse.png)
+
+The per-stock export covers the same 985 test dates for each ticker. It gives
+RMSE, MAE, QLIKE, seed counts, and seed standard deviations for all nine
+models. [Per-stock results](../../results/held_out_per_stock.csv)
 
 ### AAPL in 2022
 
@@ -198,6 +230,11 @@ their overall winning metric in three schedules. The choice of starting date
 changes the leading model for RMSE and MAE. These schedules reuse the same
 market history, so they measure sensitivity to forecast dates.
 
+The paired moving-block bootstrap estimates uncertainty in XGBoost's loss
+differences using shared blocks of dates across all stocks and models. It keeps
+the fitted models and seed aggregation fixed. The intervals are exploratory and
+conditional on the observed test years. [Method and sensitivity results](../../results/held_out_comparison.md#paired-block-bootstrap-intervals)
+
 ## Reproduce the results offline
 
 Use Python 3.12 with the [locked requirements](../../requirements.lock.txt).
@@ -217,6 +254,7 @@ python -m benchmark.traditional_test
 python -m benchmark.recurrent_test
 
 python -m benchmark.compare_forecasts
+python -m benchmark.bootstrap_comparison --block-length 20 --block-length 10 --block-length 5
 python -m benchmark.plot_results
 python -m benchmark.forecast_case_study
 ```
@@ -225,14 +263,41 @@ python -m benchmark.forecast_case_study
 `recurrent_pilot` runs both hyperparameter grids by default and writes the
 recurrent pilot rows, the two search tables, and the selected configurations.
 The test commands regenerate the prediction exports using those configurations.
-Each progress line identifies one completed model, seed, and fold. Wait for both
-commands to report `Completed` before regenerating the comparison and figures.
-Each command records its run ID, completion status, and checksums in
-`results/<family>_test_manifest.json`. Keep the manifest with its CSV exports.
-If a run is interrupted, rerun the test command for that family before
-regenerating the comparison and figures.
+Each progress line identifies one completed model, seed, and fold. The
+`Completed` message confirms that the full schedule passed validation and the
+files were saved. Regenerate the comparison and figures after both test commands
+report `Completed`.
+All three test runners record a run ID, UTC timestamps, model and seed
+schedule, dataset and configuration hashes, package versions, and computing
+environment in `results/<family>_test_manifest.json`. The comparison requires
+a completed manifest and matching exports for tracked runs. A failed or
+interrupted attempt blocks the comparison while the previous valid exports
+remain available under `results/.test_runs/<family>/`. Rerun the interrupted
+family before regenerating the comparison and figures. Keep the manifest
+with the three CSV exports when moving a completed run.
 
-Run the last three commands alone to regenerate the comparison table and all
-five figures from the saved predictions. For the reference-study experiment,
+The committed legacy runs predate these manifests. Their run IDs, timestamps,
+dataset manifest hashes, and export checksums are unavailable. The archived
+recurrent and traditional logs contain configuration hashes and environment
+details. The Transformer archive also lacks those fields and its per-run
+lookback field. The comparison reports the missing metadata and checks the
+archived forecasts and recorded settings. [Transformer reproduction](../transformers/README.md#reproduce-the-experiments)
+
+Run the last four commands alone to regenerate the comparison tables and all
+six figures from the saved predictions. For the reference-study experiment,
 run `python -m reproduction.reproduce_random_forest` against the same archive's
 raw prices. [Reference reproduction instructions](../../reproduction/README.md)
+
+### Optional traditional-model seed robustness
+
+```sh
+python -m benchmark.traditional_test --multi-seed
+```
+
+This runs Random Forest and XGBoost with seeds 576, 577, and 578 on all four
+folds and evaluates deterministic Ridge once per fold. The selected settings
+and chronological splits are the same as in the primary run. The command
+writes predictions, metrics, and a manifest under
+`results/traditional_seed_robustness/`. When `--output` is supplied, that
+directory is created inside the chosen output path. The published comparison
+continues to read the primary single-seed traditional exports.

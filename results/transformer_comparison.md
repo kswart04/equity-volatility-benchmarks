@@ -2,14 +2,14 @@
 
 The four available models were evaluated on the same 9,850 held-out stock-date pairs. Scores use annualized decimal volatility for MAE and RMSE and squared volatility for QLIKE. Lower values are better. For each Transformer, forecasts from all four test years were pooled within each seed before scoring. The table gives the mean and sample standard deviation across the three seed scores.
 
-| Model | MAE | RMSE | QLIKE | Trainable neural parameters | Mean fit time per fold | Mean inference time per fold |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Persistence | 0.13213 | 0.18854 | 1.58773 | — | — | — |
-| GARCH | 0.11264 | 0.15102 | **0.46655** | — | — | — |
-| Daily Transformer | 0.10386 ± 0.00099 | 0.14875 ± 0.00073 | 0.52545 ± 0.01462 | 19,113 | 8.04 s | 58.8 ms |
-| Patch Transformer | **0.10337** ± 0.00104 | **0.14637** ± 0.00097 | 0.54529 ± 0.01309 | 20,713 | 4.15 s | 22.3 ms |
+| Model | MAE | RMSE | QLIKE | Model size | Size definition | Archived mean fit per fold | Archived mean inference per fold |
+| --- | ---: | ---: | ---: | ---: | --- | ---: | ---: |
+| Persistence | 0.13213 | 0.18854 | 1.58773 | 0 | No fitted coefficients | — | — |
+| GARCH | 0.11264 | 0.15102 | **0.46655** | 30 | GARCH coefficients across stock models | — | — |
+| Daily Transformer | 0.10386 ± 0.00099 | 0.14875 ± 0.00073 | 0.52545 ± 0.01462 | 19,113 | Trainable neural network parameters | 8.04 s | 58.8 ms |
+| Patch Transformer | **0.10337** ± 0.00104 | **0.14637** ± 0.00097 | 0.54529 ± 0.01309 | 20,713 | Trainable neural network parameters | 4.15 s | 22.3 ms |
 
-Neural timings average 12 single-threaded CPU runs per architecture. Fit time includes validation and early stopping. Inference time covers one complete test fold (2,450–2,470 examples). The statistical baselines were scored from saved predictions.
+Archived neural timings average 12 reported single-threaded CPU runs per architecture. The CPU model is unavailable. Fit time includes validation and early stopping. Inference time covers one complete test fold (2,450–2,470 examples). The common-environment timing rerun includes the statistical baselines. [All-nine-model timing results](timing_cpu/timing_summary.csv)
 
 ## Performance by volatility regime
 

@@ -1,68 +1,110 @@
 """Generate the held-out comparison from saved forecasts, from the repository root."""
+import json
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-from models.traditional import SEED as TRADITIONAL_SEED
-
-from .baselines import score
-from .forecast_results import SEEDS, TEST_YEARS, load_test_tables, read_test_manifest
+from .baselines import BASELINE_MODELS, score
+from .data import TICKERS
+from .forecast_results import (
+    CONFIG_FILENAMES, FAMILY_MODEL_SEEDS, METRICS, RUN_KEYS,
+    load_test_tables, read_test_manifest, validate_metrics, validate_test_runs,
+)
+from .io import stage_result_files
 
 
 FORECAST_KEYS = ["fold", "ticker", "date"]
-RUN_KEYS = ["model", "seed", "fold"]
 TEST_SAMPLE_COUNT = 9850
-MODEL_FAMILIES = ("transformer", "recurrent", "traditional")
+MODEL_FAMILIES = tuple(FAMILY_MODEL_SEEDS)
 REQUIRED_MODEL_SEEDS = {
-    "DailyTransformer": SEEDS,
-    "PatchTransformer": SEEDS,
-    "GRUModel": SEEDS,
-    "LSTMModel": SEEDS,
-    "RandomForest": (TRADITIONAL_SEED,),
+    model: seeds for family in FAMILY_MODEL_SEEDS.values() for model, seeds in family.items()
 }
+FROZEN_CONFIG_DIR = Path(__file__).resolve().parents[1] / "results"
 
 
 def validate_run_coverage(forecasts, runs):
-    """Check the fixed test schedule and match the predictions to the run logs."""
-    if forecasts[[*RUN_KEYS, "ticker", "date"]].isna().any(axis=None):
-        raise ValueError("Predictions contain missing model, seed, or forecast keys")
-    if runs[RUN_KEYS].isna().any(axis=None) or runs.duplicated(RUN_KEYS).any():
-        raise ValueError("Run logs require unique, complete model, seed, and fold keys")
+    """Require the full comparison schedule on the saved forecasts."""
+    validate_test_runs(forecasts, runs, REQUIRED_MODEL_SEEDS)
 
-    logged_runs = set(runs[RUN_KEYS].itertuples(index=False, name=None))
-    expected_pairs = {
-        (model, seed) for model, seeds in REQUIRED_MODEL_SEEDS.items() for seed in seeds
-    }
-    expected_pairs.update(
-        (model, seed) for model, seed, _ in logged_runs if model not in REQUIRED_MODEL_SEEDS
-    )
-    expected_runs = {(model, seed, year) for model, seed in expected_pairs for year in TEST_YEARS}
-    if missing := expected_runs - logged_runs:
-        raise ValueError(f"Missing required experiment runs: {sorted(missing, key=repr)}")
-    if extra := logged_runs - expected_runs:
-        raise ValueError(f"Unexpected experiment runs: {sorted(extra, key=repr)}")
 
-    forecast_runs = set(forecasts[RUN_KEYS].drop_duplicates().itertuples(index=False, name=None))
-    missing_runs = logged_runs - forecast_runs
-    extra_runs = forecast_runs - logged_runs
-    if missing_runs or extra_runs:
-        raise ValueError(
-            f"Prediction runs differ from run logs: missing {sorted(missing_runs, key=repr)}, "
-            f"extra {sorted(extra_runs, key=repr)}"
-        )
+def frozen_settings(family):
+    return json.loads((FROZEN_CONFIG_DIR / CONFIG_FILENAMES[family]).read_bytes())[family]
+
+
+def validate_run_settings(runs):
+    for family, models in FAMILY_MODEL_SEEDS.items():
+        frozen = frozen_settings(family)
+        for model in models:
+            model_runs = runs.loc[runs.model.eq(model)]
+            for setting, expected in frozen[model].items():
+                recorded = model_runs.reindex(columns=[setting])[setting]
+                matches = recorded.eq(expected).fillna(False)
+                if family == "transformer" and setting == "lookback":
+                    # The original Transformer log recorded only the tuned settings.
+                    untracked = model_runs.reindex(columns=["run_id", "config_sha256"]).isna().all(axis=1)
+                    matches |= recorded.isna() & untracked
+                mismatched = model_runs.assign(recorded=recorded).loc[~matches]
+                if not mismatched.empty:
+                    row = mismatched.iloc[0]
+                    raise ValueError(f"{model} seed {row.seed} fold {row.fold}: {setting} differs from the frozen "
+                                     f"setting (recorded {row.recorded!r}, expected {expected!r})")
 
 
 def compare(baseline, forecasts, runs):
-    """Validate model coverage and score each seed on the same held-out rows."""
-    required_baseline = [*FORECAST_KEYS, "regime", "target_end_date"]
-    if len(baseline) != TEST_SAMPLE_COUNT or baseline[required_baseline].isna().any(axis=None):
+    """Return the original comparison groups for existing callers."""
+    summary, _ = compare_summaries(baseline, forecasts, runs, include_stocks=False)
+    return summary
+
+
+def align_forecasts(baseline, forecasts, runs, *, require_all_tickers=False):
+    """Align each model and seed to the validated fold, ticker, and date keys."""
+    required_baseline = [*FORECAST_KEYS, "regime", "target_end_date", "target", "persistence", "garch"]
+    if (len(baseline) != TEST_SAMPLE_COUNT or not set(required_baseline).issubset(baseline.columns)
+            or baseline[required_baseline].isna().any(axis=None)):
         raise ValueError(f"Expected {TEST_SAMPLE_COUNT:,} complete held-out baseline rows")
     baseline = baseline.set_index(FORECAST_KEYS).sort_index()
     if not baseline.index.is_unique:
         raise ValueError("Duplicate forecast keys in held-out baseline rows")
+    if require_all_tickers and set(baseline.index.get_level_values("ticker")) != set(TICKERS):
+        raise ValueError(f"Stock comparison requires all ten benchmark tickers: {', '.join(TICKERS)}")
 
     validate_run_coverage(forecasts, runs)
+    if not {"regime", "target", "forecast"}.issubset(forecasts.columns):
+        raise ValueError("Predictions must contain volatility regimes, targets, and forecasts")
+    validate_metrics(runs, "Experiment run logs")
+    if "samples" not in runs:
+        raise ValueError("Experiment run logs must record their sample counts")
+    validate_run_settings(runs)
+
+    def checked_forecast(model, seed, forecast):
+        values = forecast.to_numpy(dtype=float)
+        if not np.isfinite(values).all() or (values < 0).any():
+            raise ValueError(f"{model} seed {seed}: forecasts must be finite and nonnegative")
+        return forecast
+
+    predictions = {(model, 0): checked_forecast(model, 0, baseline[model]) for model in BASELINE_MODELS}
+    reference_targets = baseline.target.to_numpy(dtype=np.float32)
+    for (model, seed), frame in forecasts.groupby(["model", "seed"]):
+        label = f"{model} seed {seed}"
+        aligned = frame.set_index(FORECAST_KEYS).sort_index()
+        if not aligned.index.is_unique:
+            raise ValueError(f"{label}: duplicate forecast keys")
+        if not aligned.index.equals(baseline.index):
+            raise ValueError(f"{label}: forecast keys differ from the {len(baseline):,} held-out rows")
+        # The exports serialize the same prepared float32 targets at different precisions.
+        if not np.array_equal(aligned.target.to_numpy(dtype=np.float32), reference_targets):
+            raise ValueError(f"{label}: forecast targets differ from the prepared targets")
+        if not aligned.regime.equals(baseline.regime):
+            raise ValueError(f"{label}: volatility regimes differ from the prepared regimes")
+        predictions[model, seed] = checked_forecast(model, seed, aligned.forecast)
+    return baseline, predictions
+
+
+def compare_summaries(baseline, forecasts, runs, *, include_stocks=True):
+    """Score each seed on the same held-out rows and summarize across seeds."""
+    baseline, predictions = align_forecasts(baseline, forecasts, runs, require_all_tickers=include_stocks)
+    logged = runs.set_index(RUN_KEYS)
 
     # Within each test year, space forecast origins five observed trading dates apart.
     dates = baseline.index.to_frame(index=False)[["fold", "date"]].drop_duplicates().sort_values(["fold", "date"])
@@ -78,42 +120,56 @@ def compare(baseline, forecasts, runs):
 
     scoring_groups = [("Overall", baseline), *baseline.groupby("regime"),
                       *baseline.groupby(level="fold"), *spacing_groups]
+    if include_stocks:
+        scoring_groups.extend(baseline.groupby(level="ticker"))
     rows = []
 
     def measure(model, seed, forecast):
-        values = forecast.to_numpy(dtype=float)
-        if not np.isfinite(values).all() or (values < 0).any():
-            raise ValueError(f"{model} seed {seed}: forecasts must be finite and nonnegative")
         for group, frame in scoring_groups:
-            rows.append(dict(group=str(group), model=model, seed=seed,
-                             **score(frame.target, forecast.loc[frame.index])))
+            stats = score(frame.target, forecast.loc[frame.index])
+            if not all(np.isfinite(stats[metric]) for metric in METRICS):
+                raise ValueError(f"{model} seed {seed}, group {group}: evaluation metrics must be finite")
+            key = (model, seed, group)
+            if key in logged.index:
+                if logged.at[key, "samples"] != stats["samples"]:
+                    raise ValueError(f"{model} seed {seed} fold {group}: sample count differs from the saved forecasts")
+                expected = logged.loc[key, METRICS].to_numpy(dtype=float)
+                actual = [stats[metric] for metric in METRICS]
+                if not np.allclose(actual, expected, rtol=1e-6, atol=1e-9):
+                    raise ValueError(f"{model} seed {seed} fold {group}: run log metrics differ from the saved forecasts")
+            rows.append(dict(group=str(group), model=model, seed=seed, **stats))
 
-    for model in ("persistence", "garch"):
-        measure(model, 0, baseline[model])
-    reference_targets = baseline.target.to_numpy(dtype=np.float32)
-    for (model, seed), frame in forecasts.groupby(["model", "seed"]):
-        label = f"{model} seed {seed}"
-        aligned = frame.set_index(FORECAST_KEYS).sort_index()
-        if not aligned.index.is_unique:
-            raise ValueError(f"{label}: duplicate forecast keys")
-        if not aligned.index.equals(baseline.index):
-            raise ValueError(f"{label}: forecast keys differ from the {len(baseline):,} held-out rows")
-        # The exports serialize the same prepared float32 targets at different precisions.
-        if not np.array_equal(aligned.target.to_numpy(dtype=np.float32), reference_targets):
-            raise ValueError(f"{label}: forecast targets differ from the prepared targets")
-        if not aligned.regime.equals(baseline.regime):
-            raise ValueError(f"{label}: volatility regimes differ from the prepared regimes")
-        measure(model, seed, aligned.forecast)
+    for (model, seed), forecast in predictions.items():
+        measure(model, seed, forecast)
 
     scores = pd.DataFrame(rows)
     grouped = scores.groupby(["group", "model"])
-    metrics = ["mae", "rmse", "qlike"]
-    return grouped[["samples", *metrics]].mean().join(grouped[metrics].std().add_suffix("_seed_sd"))
+    summary = grouped[["samples", *METRICS]].mean().join(grouped[METRICS].std().add_suffix("_seed_sd"))
+    summary.insert(1, "seed_count", grouped.size())
+    deviations = summary.loc[summary.seed_count.gt(1), [f"{metric}_seed_sd" for metric in METRICS]]
+    if not np.isfinite(deviations.to_numpy()).all():
+        raise ValueError("Training-seed standard deviations must be finite for models with multiple seeds")
+    validate_metrics(summary, "Comparison summaries")
+    if not include_stocks:
+        return summary, None
+
+    stock_rows = summary.index.get_level_values("group").isin(TICKERS)
+    stocks = summary.loc[stock_rows].rename_axis(index={"group": "ticker"})
+    models = sorted((*REQUIRED_MODEL_SEEDS, *BASELINE_MODELS))
+    expected = pd.MultiIndex.from_product([sorted(TICKERS), models], names=["ticker", "model"])
+    if not stocks.index.equals(expected):
+        raise ValueError("Stock comparison requires all nine models for every ticker")
+    columns = ["samples", "rmse", "mae", "qlike", "seed_count", "rmse_seed_sd", "mae_seed_sd", "qlike_seed_sd"]
+    stocks = stocks[columns].astype({"samples": int})
+    return summary.loc[~stock_rows], stocks
 
 
 def load_saved_forecasts(results, prepared=Path("data/prepared")):
     """Read a stable snapshot of the baseline, predictions, and run logs."""
     manifests = {family: read_test_manifest(results, family) for family in MODEL_FAMILIES}
+    for family, manifest in manifests.items():
+        if manifest and manifest.get("schema_version") == 2 and manifest["selected_configs"] != frozen_settings(family):
+            raise ValueError(f"The {family} test manifest configuration differs from the frozen settings")
     baseline = pd.read_csv(prepared / "baselines/predictions.csv").query("split == 'test'")
     forecasts, runs = zip(*(
         load_test_tables(results, family, prepared, manifest) for family, manifest in manifests.items()
@@ -127,11 +183,15 @@ def load_saved_forecasts(results, prepared=Path("data/prepared")):
 def main():
     results = Path("results")
     baseline, forecasts, runs = load_saved_forecasts(results)
-    summary = compare(baseline, forecasts, runs)
-    summary.to_csv(results / "held_out_comparison.csv")
-    print(summary.round(5).to_string())
-    print(runs.groupby("model")[["parameters", "fit_seconds", "inference_seconds"]].mean())
-    print(runs.pivot(index=["fold", "seed"], columns="model", values="rmse"))
+    summary, stocks = compare_summaries(baseline, forecasts, runs)
+    name = "held_out_comparison.csv"
+    stock_name = "held_out_per_stock.csv"
+    with stage_result_files(results, (name, stock_name)) as staged:
+        summary.to_csv(staged[name])
+        stocks.to_csv(staged[stock_name])
+    print(summary.round(5).to_string(na_rep="N/A"))
+    print(runs.pivot(index=["fold", "seed"], columns="model", values="rmse").to_string(na_rep="N/A"))
+    print(f"Saved {len(stocks)} stock-model scores to {results / stock_name}")
 
 
 if __name__ == "__main__":

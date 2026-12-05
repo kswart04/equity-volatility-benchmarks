@@ -55,7 +55,18 @@ python -m benchmark.transformer_test
 python -m benchmark.compare_forecasts
 ```
 
-The pilot and search print CSV to standard output. The test runner writes per-run metrics, per-stock and regime scores, and dated predictions under `results/`. The comparison script writes `held_out_comparison.csv`. Runtime depends on hardware and software versions.
+The pilot and search print CSV to standard output. The test runner uses the
+frozen validation settings in `results/selected_transformer_configs.json`.
+It writes the per-run metrics, grouped scores, and dated predictions under
+`results/`, then publishes `transformer_test_manifest.json` with the run ID,
+timestamps, environment, schedule, and checksums. The comparison script writes
+`held_out_comparison.csv` and blocks while any tracked run is incomplete.
+The archived Transformer CSVs predate manifests. Their run ID, timestamps,
+dataset and configuration hashes, export checksums, CPU model, operating
+system, Python and package versions, and per-run lookback field are unavailable.
+The timing method documented for those runs used a single CPU thread.
+The all-nine-model timing command records a common execution environment and
+includes the statistical baselines. [Timing protocol and results](../recurrent-and-ml/README.md#computational-cost-on-a-single-cpu-thread)
 
 ## 7. Does a longer history improve the forecast?
 

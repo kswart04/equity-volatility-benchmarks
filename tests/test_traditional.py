@@ -1,5 +1,8 @@
 """Check pooled features, forecasts, reproducibility, and clipping reports."""
 
+import json
+import sys
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -7,7 +10,9 @@ from sklearn.linear_model import Ridge
 from xgboost import XGBRegressor
 
 from benchmark.baselines import score
+from benchmark.compare_forecasts import FROZEN_CONFIG_DIR
 from benchmark.traditional_pilot import evaluate_model
+from benchmark import traditional_test
 from models.traditional import (
     PREDICTION_FLOOR,
     flatten_features,
@@ -99,3 +104,34 @@ def test_floor_and_clipping_report_preserve_metadata_order(split, model_type, mo
     assert stats["inference_seconds"] >= 0
     for metric, value in score(split["target"], predictions["forecast"]).items():
         assert stats[metric] == pytest.approx(value)
+
+
+def test_multi_seed_isolated_output(tmp_path, split, monkeypatch):
+    prepared = tmp_path / "prep"
+    prepared.mkdir()
+    (prepared / "manifest.json").write_text("{}")
+    primary = tmp_path / "traditional_test_runs.csv"
+    primary.write_text("primary archive")
+    config_path = FROZEN_CONFIG_DIR / "selected_model_configs.json"
+    frozen = config_path.read_bytes()
+    monkeypatch.setattr(traditional_test, "load_split", lambda *_: split)
+    monkeypatch.setattr(sys, "argv", ["traditional_test", "--multi-seed", "--data", str(prepared),
+                                     "--configs", str(config_path), "--output", str(tmp_path)])
+    traditional_test.main()
+
+    assert primary.read_text() == "primary archive"
+    assert config_path.read_bytes() == frozen
+    output = tmp_path / "traditional_seed_robustness"
+    manifest = json.loads((output / "traditional_test_manifest.json").read_bytes())
+    assert manifest["status"] == "complete"
+    expected = {"RandomForest": [576, 577, 578], "XGBoost": [576, 577, 578], "Ridge": [576]}
+    assert manifest["seeds_by_model"] == expected
+    runs = pd.read_csv(output / "traditional_test_runs.csv")
+    assert len(runs) == 28
+    assert not runs.duplicated(["model", "fold", "seed"]).any()
+    for model, seeds in expected.items():
+        actual = runs.loc[runs.model.eq(model)]
+        assert actual.groupby("fold").seed.apply(list).tolist() == [seeds] * 4
+        for setting, value in manifest["selected_configs"][model].items():
+            expected_value = actual.seed if setting == "random_state" else value
+            assert actual[setting].eq(expected_value).all()
