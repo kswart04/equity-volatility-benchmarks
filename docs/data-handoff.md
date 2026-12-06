@@ -39,13 +39,11 @@ recurrent models; Random Forest can flatten each input window if desired.
 
 ## Reproduce from scratch
 
-Use Python 3.12 from the repository root:
+Use the project's pinned Python 3.12 environment. To rebuild from Yahoo
+Finance, start in a copy with fresh `data/` output paths and run these commands
+from the repository root. [Environment setup](../README.md#set-up-the-project)
 
 ```bash
-python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.lock.txt
-python -m pytest -q
 python -m benchmark download
 python -m benchmark build
 python -m benchmark baselines
@@ -54,7 +52,8 @@ python -m benchmark baselines
 Only `download` accesses Yahoo Finance. `build` and `baselines` work offline.
 Commands refuse to overwrite existing outputs: use `--output` to select a new
 raw filename or dataset directory, `build --input` to select an existing raw CSV,
-and `baselines --data` for a different prepared directory. No install happens
+`baselines --data` for a different prepared directory, and `baselines --output`
+for a separate baseline results directory. No install happens
 inside these commands. Downloads keep their cookie/timezone cache under the
 raw-data directory. No system Python configuration is changed.
 
@@ -144,6 +143,15 @@ volatility: `sqrt(252 * mean(variance_forecasts)) / 100`. This is a variance-der
 volatility proxy, not the exact conditional mean of the sample standard deviation.
 Parameters are not refitted daily and no validation/test parameter tuning occurs.
 
+Fresh baseline runs also write `timing.csv`, with one row per test fold and
+model and the recorded CPU, operating system, device, thread count, Python,
+and package versions. This file can be regenerated alongside the existing
+snapshot with `python -m benchmark baselines --output results/statistical-rerun`.
+Fit time sums the ten GARCH optimizations per fold. The inference time covers
+causal state updates and forecast construction through the last test origin,
+including test-row alignment. Persistence times the extraction of its prepared
+trailing-volatility forecasts and has no fitting step.
+
 RMSE and MAE use annualized decimal volatility. QLIKE uses squared forecasts and
 targets, ratio form `r - log(r) - 1`, where `r = target_variance / forecast_variance`;
 both variances are floored at 1e-12. This differs from `log(forecast_variance) +
@@ -157,6 +165,6 @@ definition consistently across all models. Regime results include sample counts.
 | 2023 | 0.173185 | 0.140865 | 0.123724 | 0.108860 |
 | 2024 | 0.203589 | 0.161321 | 0.134093 | 0.119356 |
 
-These are baseline results, not results for the neural models. The integration
-check only proves both existing Transformers accept the data and produce finite
-outputs and gradients for one batch; full model training remains Keanu's work.
+The data integration check covers one batch with both Transformer models.
+The completed held-out experiments extend the evaluation to all nine models
+on the same eligible rows. [Held-out model comparison](../results/held_out_comparison.md)

@@ -1,6 +1,11 @@
 .venv/
 __pycache__/
+*.pyc
 .pytest_cache/
+.*_test.lock
+.test_runs/
+/dist/
+*.tmp
 data/
 *.egg-info/
 .DS_Store

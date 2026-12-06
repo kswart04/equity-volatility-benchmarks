@@ -1,4 +1,5 @@
 """Explicit acquisition, provenance, checked exports and model-ready loading."""
+from contextlib import contextmanager
 from datetime import datetime, timezone
 import hashlib
 from importlib.metadata import version, PackageNotFoundError
@@ -6,6 +7,7 @@ import json
 from pathlib import Path
 import sys
 import tempfile
+from uuid import uuid4
 
 import numpy as np
 import pandas as pd
@@ -19,6 +21,26 @@ def sha256(path):
 
 def write_json(path, value):
     Path(path).write_text(json.dumps(value, indent=2, allow_nan=False)+"\n")
+
+
+@contextmanager
+def stage_result_files(output, names):
+    """Stage sibling files under the output directory's inherited permissions."""
+    output = Path(output)
+    output.mkdir(parents=True, exist_ok=True)
+    staged = {}
+    token = uuid4().hex
+    try:
+        for name in names:
+            path = output / f".{token}.{name}"
+            path.touch(exist_ok=False)
+            staged[name] = path
+        yield staged
+        for name, path in staged.items():
+            path.replace(output / name)
+    finally:
+        for path in staged.values():
+            path.unlink(missing_ok=True)
 
 
 def package_versions():
@@ -104,7 +126,11 @@ def build_dataset(raw_path, output, tickers=TICKERS):
             write_json(folder / "transforms.json", fold["transforms"])
             report["folds"][str(year)] = fold["audit"]
         write_json(stage / "validation_report.json", report)
-        hashes = {str(p.relative_to(stage)):sha256(p) for p in sorted(stage.rglob("*")) if p.is_file()}
+        hashes = {
+            path.relative_to(stage).as_posix(): sha256(path)
+            for path in sorted(stage.rglob("*"))
+            if path.is_file()
+        }
         write_json(stage / "manifest.json", {"schema_version":1, "raw_sha256":raw_hash,
             "raw_path":str(raw_path.resolve()), "output_path":str(output.resolve()),
             "built_at_utc":datetime.now(timezone.utc).isoformat(), "source":source,
@@ -127,9 +153,14 @@ def load_split(root, year, split):
         raise ValueError("Unknown fold or split")
     root = Path(root)
     manifest = json.loads((root / "manifest.json").read_text())
+    # Older Windows exports used backslashes in their manifest keys.
+    hashes = {
+        path.replace("\\", "/"): digest
+        for path, digest in manifest["files_sha256"].items()
+    }
     paths = [f"fold_{year}/{split}.npz", f"fold_{year}/{split}_samples.csv"]
     for path in paths:
-        if sha256(root / path) != manifest["files_sha256"][path]:
+        if sha256(root / path) != hashes[path]:
             raise ValueError(f"Dataset hash mismatch: {path}")
     with np.load(root / paths[0], allow_pickle=False) as archive:
         arrays = {key:archive[key] for key in ("x", "target", "ticker_id")}

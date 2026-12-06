@@ -14,6 +14,7 @@ def main():
     build.add_argument("--output", type=Path, default=Path("data/prepared"))
     baselines = sub.add_parser("baselines", help="Evaluate persistence and GARCH on prepared rows")
     baselines.add_argument("--data", type=Path, default=Path("data/prepared"))
+    baselines.add_argument("--output", type=Path, help="Write a fresh baseline export outside the prepared snapshot")
     args = parser.parse_args()
     try:
         if args.command == "download":
@@ -23,8 +24,9 @@ def main():
             result = build_dataset(args.input, args.output)
             print(f"All dataset checks {result['status']}; outputs: {args.output}")
         else:
-            result = run_baselines(args.data)
-            print(f"Saved {len(result)} baseline metric rows in {args.data / 'baselines'}")
+            output = args.output or args.data / "baselines"
+            result = run_baselines(args.data, output=output)
+            print(f"Saved {len(result)} baseline metric rows in {output}")
     except (ValueError, RuntimeError, FileExistsError) as exc:
         parser.exit(1, f"Error: {exc}\n")
 

@@ -1,0 +1,46 @@
+{
+  "selection": {
+    "fold": 2021,
+    "split": "validation",
+    "seed": 576,
+    "metric": "rmse",
+    "training_years": [
+      2018,
+      2019
+    ],
+    "validation_year": 2020
+  },
+  "recurrent": {
+    "LSTMModel": {
+      "learning_rate": 0.001,
+      "dropout": 0.1,
+      "lookback": 20
+    },
+    "GRUModel": {
+      "learning_rate": 0.0003,
+      "dropout": 0.1,
+      "lookback": 20
+    }
+  },
+  "traditional": {
+    "RandomForest": {
+      "n_estimators": 200,
+      "min_samples_leaf": 5,
+      "random_state": 576,
+      "n_jobs": 1,
+      "max_depth": 12
+    },
+    "Ridge": {
+      "alpha": 10.0
+    },
+    "XGBoost": {
+      "n_estimators": 200,
+      "learning_rate": 0.05,
+      "subsample": 0.8,
+      "objective": "reg:squarederror",
+      "random_state": 576,
+      "n_jobs": 1,
+      "max_depth": 3
+    }
+  }
+}

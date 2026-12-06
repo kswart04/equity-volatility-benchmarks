@@ -1,50 +1,55 @@
 """Evaluate frozen Transformer configurations with python -m benchmark.transformer_test."""
+import argparse
 from pathlib import Path
 from time import perf_counter
 
-import pandas as pd
 import torch
 
 from models.volatility import DailyTransformer, PatchTransformer
 from .baselines import score
+from .environment import CPU_THREADS
+from .forecast_results import CONFIG_FILENAMES, SEEDS, TEST_YEARS, run_test
 from .io import load_split
 from .transformer_pilot import make_loader, predict, train_model
 
 
-def main():
-    torch.set_num_threads(1)
-    root = Path("data/prepared")
+def evaluate(prepared, configs, config_hash, *, years=TEST_YEARS, seeds=SEEDS):
+    torch.set_num_threads(CPU_THREADS)
     runs, predictions = [], []
-    for year in range(2021, 2025):
-        train = make_loader(load_split(root, year, "train"), True)
-        val = load_split(root, year, "validation")
+    for year in years:
+        train = make_loader(load_split(prepared, year, "train"), True)
+        val = load_split(prepared, year, "validation")
         validation = make_loader(val, False)
-        test = load_split(root, year, "test")
+        validation_target = torch.from_numpy(val["target"])
+        test = load_split(prepared, year, "test")
         loader = make_loader(test, False)
-        for model_type, lr in ((DailyTransformer, 0.001), (PatchTransformer, 0.0003)):
-            for seed in (576, 577, 578):
-                model, stats = train_model(model_type, train, validation, torch.from_numpy(val["target"]),
-                                           learning_rate=lr, dropout=0.1, seed=seed)
+        for model_type in (DailyTransformer, PatchTransformer):
+            name = model_type.__name__
+            settings = configs[name]
+            for seed in seeds:
+                model, stats = train_model(model_type, train, validation, validation_target, seed=seed, **settings)
                 start = perf_counter()
                 forecast = predict(model, loader).numpy()
                 seconds = perf_counter() - start
-                keys = dict(fold=year, model=model_type.__name__, seed=seed)
+                keys = dict(fold=year, model=name, seed=seed)
+                size = sum(p.numel() for p in model.parameters() if p.requires_grad)
                 runs.append(dict(**keys, **score(test["target"], forecast), **stats,
-                                 inference_seconds=seconds, parameters=sum(p.numel() for p in model.parameters()),
-                                 learning_rate=lr, dropout=0.1))
+                                 inference_seconds=seconds, parameters=size, model_size=size,
+                                 size_definition="trainable neural network parameters",
+                                 **settings, config_sha256=config_hash))
                 predictions.append(test["metadata"][["ticker", "date", "regime"]].assign(
                     **keys, target=test["target"], forecast=forecast))
-                print(year, model_type.__name__, seed, flush=True)
-    output = Path("results")
-    pd.DataFrame(runs).to_csv(output / "transformer_test_runs.csv", index=False)
-    frame = pd.concat(predictions, ignore_index=True)
-    frame.to_csv(output / "transformer_test_predictions.csv.gz", index=False)
-    groups = []
-    for dimension in ("ticker", "regime"):
-        for (year, model, seed, label), rows in frame.groupby(["fold", "model", "seed", dimension]):
-            groups.append(dict(fold=year, model=model, seed=seed, dimension=dimension,
-                               group=label, **score(rows.target, rows.forecast)))
-    pd.DataFrame(groups).to_csv(output / "transformer_test_groups.csv", index=False)
+                print(f"Finished {name}, seed {seed}, fold {year}.", flush=True)
+    return runs, predictions
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--data", type=Path, default=Path("data/prepared"))
+    parser.add_argument("--configs", type=Path, default=Path("results") / CONFIG_FILENAMES["transformer"])
+    parser.add_argument("--output", type=Path, default=Path("results"))
+    args = parser.parse_args()
+    run_test(args.output, "transformer", args.data, args.configs, evaluate)
 
 
 if __name__ == "__main__":

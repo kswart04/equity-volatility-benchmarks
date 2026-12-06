@@ -5,6 +5,7 @@ import pandas as pd
 TICKERS = ("AAPL", "MSFT", "GOOGL", "AMZN", "TSLA", "JPM", "GS", "BAC", "XOM", "CVX")
 FEATURES = ("log_return", "trailing_volatility_5d", "log_volume")
 ANNUALIZATION = np.sqrt(252)
+TEST_YEARS = (2021, 2022, 2023, 2024)
 
 
 def validate_prices(prices, tickers=TICKERS, *, check_calendar=True):
@@ -81,7 +82,7 @@ def make_windows(features, tickers=TICKERS, *, lookback=20):
 
 def prepare_fold(features, test_year, tickers=TICKERS, *, windows=None):
     """Purged chronological split, train-only transforms and regime assignment."""
-    if test_year not in (2021, 2022, 2023, 2024):
+    if test_year not in TEST_YEARS:
         raise ValueError("Test year must be 2021, 2022, 2023 or 2024")
     w = make_windows(features, tickers) if windows is None else windows
     m = w["metadata"]

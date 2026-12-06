@@ -55,7 +55,18 @@ python -m benchmark.transformer_test
 python -m benchmark.compare_forecasts
 ```
 
-The pilot and search print CSV to standard output. The test runner writes per-run metrics, per-stock and regime scores, and dated predictions under `results/`. The comparison script writes `held_out_comparison.csv`. Runtime depends on hardware and software versions.
+The pilot and search print CSV to standard output. The test runner uses the
+frozen validation settings in `results/selected_transformer_configs.json`.
+It writes the per-run metrics, grouped scores, and dated predictions under
+`results/`, then publishes `transformer_test_manifest.json` with the run ID,
+timestamps, environment, schedule, and checksums. The comparison script writes
+`held_out_comparison.csv` and blocks while any tracked run is incomplete.
+The archived Transformer CSVs predate manifests. Their run ID, timestamps,
+dataset and configuration hashes, export checksums, CPU model, operating
+system, Python and package versions, and per-run lookback field are unavailable.
+The timing method documented for those runs used a single CPU thread.
+The all-nine-model timing command records a common execution environment and
+includes the statistical baselines. [Timing protocol and results](../recurrent-and-ml/README.md#computational-cost-on-a-single-cpu-thread)
 
 ## 7. Does a longer history improve the forecast?
 
@@ -74,9 +85,11 @@ With these training settings, both architectures were faster and more accurate w
 
 ![AAPL 2022 forecast and rolling error comparison](../../results/aapl_2022_forecasts.png)
 
-The top panel plots the forecast at each close alongside the volatility realized over the next five trading days. The lower panel shows when each model had the smaller recent absolute errors. The chart illustrates one stock, year and seed; the four-year tables measure performance across all tickers. Recreate the figure with Matplotlib installed using `python -m benchmark.forecast_case_study`.
+The first two panels compare forecasts from GARCH, PatchTST, XGBoost, GRU, and LSTM with the volatility realized over the next five trading days. The lower panel shows the 20-forecast rolling difference in MAE relative to GARCH. The chart illustrates one stock, year and seed. The four-year tables measure performance across all tickers. Recreate the figure using `python -m benchmark.forecast_case_study`.
 
-The existing predictions support a paired block-bootstrap comparison that resamples contiguous trading dates together across stocks. This would quantify uncertainty in the small patch–daily error gap. New training runs could test feature ablations (remove volume or trailing volatility separately), patch length, or the effect of shared channel encoding. Each experiment should use a fixed validation protocol and report compute cost alongside accuracy. Completing the seven-model comparison requires aligned Random Forest, LSTM and GRU results. A later, untouched evaluation period would allow prospective confirmation of hypotheses developed from the existing test results.
+The existing predictions support a paired block-bootstrap comparison that resamples contiguous trading dates together across stocks. This would quantify uncertainty in the small patch–daily error gap. New training runs could test feature ablations (remove volume or trailing volatility separately), patch length, or the effect of shared channel encoding. Each experiment should use a fixed validation protocol and report compute cost alongside accuracy. A later, untouched evaluation period would allow prospective confirmation of hypotheses developed from the existing test results.
+
+The unified benchmark includes the Random Forest, LSTM, and GRU scores on the same dates, along with Ridge Regression and XGBoost. [Unified held-out comparison](../../results/held_out_comparison.md)
 
 ## Does the training loss change the ranking?
 
