@@ -12,6 +12,7 @@ from .baselines import score
 from .environment import CPU_THREADS
 from .forecast_results import CONFIG_FILENAMES, SEEDS, TEST_YEARS, run_test
 from .io import load_split
+from .runner_options import add_years_argument, resolve_paths
 from .transformer_pilot import make_loader, predict, train_model
 
 
@@ -58,11 +59,13 @@ def evaluate(prepared, configs, config_hash, *, years=TEST_YEARS, seeds=SEEDS):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data", type=Path, default=Path("data/prepared"))
+    parser.add_argument("--data", type=Path, default=None)
     parser.add_argument("--configs", type=Path, default=Path("results") / CONFIG_FILENAMES["recurrent"])
-    parser.add_argument("--output", type=Path, default=Path("results"))
+    parser.add_argument("--output", type=Path, default=None)
+    add_years_argument(parser)
     args = parser.parse_args()
-    run_test(args.output, "recurrent", args.data, args.configs, evaluate)
+    years, args.data, args.output = resolve_paths(parser, args)
+    run_test(args.output, "recurrent", args.data, args.configs, evaluate, years=years if args.years is not None else None)
 
 
 if __name__ == "__main__":

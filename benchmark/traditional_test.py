@@ -11,6 +11,7 @@ from models.traditional import PREDICTION_FLOOR
 
 from .forecast_results import CONFIG_FILENAMES, FAMILY_MODEL_SEEDS, SEEDS, TEST_YEARS, run_test
 from .io import load_split
+from .runner_options import add_years_argument, resolve_paths
 from .traditional_pilot import MODELS, fit_and_evaluate_model
 
 
@@ -53,18 +54,20 @@ def evaluate(prepared, configs, config_hash, *, years=TEST_YEARS, model_seeds=PR
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data", type=Path, default=Path("data/prepared"))
+    parser.add_argument("--data", type=Path, default=None)
     parser.add_argument("--configs", type=Path, default=Path("results") / CONFIG_FILENAMES["traditional"])
-    parser.add_argument("--output", type=Path, default=Path("results"))
+    parser.add_argument("--output", type=Path, default=None)
     parser.add_argument("--multi-seed", action="store_true",
                         help="Run extra Random Forest and XGBoost seeds under traditional_seed_robustness")
+    add_years_argument(parser)
     args = parser.parse_args()
+    years, args.data, args.output = resolve_paths(parser, args)
     if args.multi_seed:
         output = args.output / "traditional_seed_robustness"
         run_test(output, "traditional", args.data, args.configs,
-                 partial(evaluate, model_seeds=ROBUSTNESS_MODEL_SEEDS), model_seeds=ROBUSTNESS_MODEL_SEEDS)
+                 partial(evaluate, model_seeds=ROBUSTNESS_MODEL_SEEDS), model_seeds=ROBUSTNESS_MODEL_SEEDS, years=years if args.years is not None else None)
     else:
-        run_test(args.output, "traditional", args.data, args.configs, evaluate)
+        run_test(args.output, "traditional", args.data, args.configs, evaluate, years=years if args.years is not None else None)
 
 
 if __name__ == "__main__":

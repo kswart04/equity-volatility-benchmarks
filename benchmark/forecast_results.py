@@ -21,6 +21,7 @@ from .baselines import score
 from .data import TEST_YEARS
 from .environment import CPU_THREADS, benchmark_environment
 from .io import sha256, stage_result_files, write_json
+from .runner_options import checked_years
 
 
 SEEDS = (576, 577, 578)
@@ -45,8 +46,9 @@ FAMILY_PACKAGES = {
 ARCHIVE_ROOT = Path(".test_runs")
 
 
-def validate_test_runs(forecasts, runs, required_model_seeds):
+def validate_test_runs(forecasts, runs, required_model_seeds, *, years=TEST_YEARS):
     """Check the fixed test schedule and match the predictions to the run logs."""
+    years = checked_years(years)
     prediction_keys = [*RUN_KEYS, "ticker", "date"]
     if not set(prediction_keys).issubset(forecasts.columns) or forecasts[prediction_keys].isna().any(axis=None):
         raise ValueError("Predictions contain missing model, seed, or forecast keys")
@@ -55,7 +57,7 @@ def validate_test_runs(forecasts, runs, required_model_seeds):
 
     logged_runs = set(runs[RUN_KEYS].itertuples(index=False, name=None))
     expected_runs = {(model, seed, year) for model, seeds in required_model_seeds.items()
-                     for seed in seeds for year in TEST_YEARS}
+                     for seed in seeds for year in years}
     if missing := expected_runs - logged_runs:
         raise ValueError(f"Missing required experiment runs: {sorted(missing, key=repr)}")
     if extra := logged_runs - expected_runs:
@@ -117,8 +119,10 @@ def save_manifest(output, manifest_name, manifest):
         write_json(staged[manifest_name], manifest)
 
 
-def run_test(output, family, prepared, config_path, evaluate, *, model_seeds=None):
+def run_test(output, family, prepared, config_path, evaluate, *, model_seeds=None, years=None):
     """Publish standard filenames only after the new run has a complete archive."""
+    explicit_years = years is not None
+    years = checked_years(years)
     output.mkdir(parents=True, exist_ok=True)
     manifest_name = f"{family}_test_manifest.json"
     with FileLock(str(output / f".{family}_test.lock"), timeout=0):
@@ -131,7 +135,7 @@ def run_test(output, family, prepared, config_path, evaluate, *, model_seeds=Non
         manifest = {
             "schema_version": 2, "family": family, "run_id": run_id, "status": "running",
             "started_at_utc": datetime.now(timezone.utc).isoformat(), "completed_at_utc": None,
-            "models": list(model_seeds), "folds": list(TEST_YEARS),
+            "models": list(model_seeds), "folds": list(years),
             "seeds": sorted({seed for seeds in model_seeds.values() for seed in seeds}),
             "seeds_by_model": {model: list(seeds) for model, seeds in model_seeds.items()},
             "archive_directory": archive_directory.as_posix(), "previous_completed_run": previous,
@@ -153,12 +157,13 @@ def run_test(output, family, prepared, config_path, evaluate, *, model_seeds=Non
             save_manifest(output, manifest_name, manifest)
 
             with threadpool_limits(limits=CPU_THREADS):
-                runs, predictions = evaluate(prepared, configs, manifest["config_sha256"])
+                runs, predictions = evaluate(prepared, configs, manifest["config_sha256"],
+                                             **({"years": years} if explicit_years else {}))
             run_log = pd.DataFrame(runs).assign(run_id=run_id, **environment)
             if not predictions:
                 raise ValueError(f"The {family} evaluation produced no forecasts")
             forecasts = pd.concat(predictions, ignore_index=True)
-            validate_test_runs(forecasts, run_log, model_seeds)
+            validate_test_runs(forecasts, run_log, model_seeds, years=years)
             validate_metrics(run_log, f"{family} run logs")
             tables = build_test_tables(family, run_log, forecasts)
             archive = output / archive_directory
@@ -210,7 +215,7 @@ def read_manifest(path):
     return manifest
 
 
-def read_test_manifest(results, family):
+def read_test_manifest(results, family, *, years=None):
     manifest = read_manifest(results / f"{family}_test_manifest.json")
     if manifest is None:
         return None
@@ -225,7 +230,9 @@ def read_test_manifest(results, family):
     if manifest.get("schema_version") == 2:
         required.update(("started_at_utc", "completed_at_utc", "environment", "archive_directory", "selected_configs"))
         model_seeds = FAMILY_MODEL_SEEDS[family]
-        expected = {"models": set(model_seeds), "folds": set(TEST_YEARS),
+        recorded_years = checked_years(manifest.get("folds", ()))
+        expected_years = checked_years(years) if years is not None else recorded_years
+        expected = {"models": set(model_seeds), "folds": set(expected_years),
                     "seeds": {seed for seeds in model_seeds.values() for seed in seeds}}
         if manifest.get("family") != family or any(
             not isinstance(manifest.get(key), list) or set(manifest[key]) != values
@@ -268,7 +275,8 @@ def load_test_tables(results, family, prepared, manifest):
         if "config_sha256" not in runs or not runs["config_sha256"].eq(manifest["config_sha256"]).all():
             raise ValueError(f"The {family} run log has a different configuration hash from its manifest")
     forecasts = read_table("predictions.csv.gz", compression="gzip")
-    validate_test_runs(forecasts, runs, FAMILY_MODEL_SEEDS[family])
+    validate_test_runs(forecasts, runs, FAMILY_MODEL_SEEDS[family],
+                       years=manifest.get("folds", TEST_YEARS) if manifest else TEST_YEARS)
     validate_metrics(read_table("groups.csv"), f"{family} grouped results")
     if manifest is None or manifest.get("schema_version") != 2:
         fields = ["start and completion timestamps"]

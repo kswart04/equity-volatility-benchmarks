@@ -1,4 +1,5 @@
 """Generate the held-out comparison from saved forecasts, from the repository root."""
+import argparse
 import json
 from pathlib import Path
 
@@ -6,16 +7,18 @@ import numpy as np
 import pandas as pd
 
 from .baselines import BASELINE_MODELS, score
-from .data import TICKERS
+from .data import TICKERS, TEST_YEARS
 from .forecast_results import (
     CONFIG_FILENAMES, FAMILY_MODEL_SEEDS, METRICS, RUN_KEYS,
     load_test_tables, read_test_manifest, validate_metrics, validate_test_runs,
 )
 from .io import stage_result_files
+from .runner_options import add_years_argument, resolve_paths, checked_years
 
 
 FORECAST_KEYS = ["fold", "ticker", "date"]
 TEST_SAMPLE_COUNT = 9850
+TEST_SAMPLE_COUNTS = {2021: 2470, 2022: 2460, 2023: 2450, 2024: 2470, 2025: 2450}
 MODEL_FAMILIES = tuple(FAMILY_MODEL_SEEDS)
 REQUIRED_MODEL_SEEDS = {
     model: seeds for family in FAMILY_MODEL_SEEDS.values() for model, seeds in family.items()
@@ -23,9 +26,9 @@ REQUIRED_MODEL_SEEDS = {
 FROZEN_CONFIG_DIR = Path(__file__).resolve().parents[1] / "results"
 
 
-def validate_run_coverage(forecasts, runs):
+def validate_run_coverage(forecasts, runs, *, years=TEST_YEARS):
     """Require the full comparison schedule on the saved forecasts."""
-    validate_test_runs(forecasts, runs, REQUIRED_MODEL_SEEDS)
+    validate_test_runs(forecasts, runs, REQUIRED_MODEL_SEEDS, years=years)
 
 
 def frozen_settings(family):
@@ -57,19 +60,21 @@ def compare(baseline, forecasts, runs):
     return summary
 
 
-def align_forecasts(baseline, forecasts, runs, *, require_all_tickers=False):
+def align_forecasts(baseline, forecasts, runs, *, require_all_tickers=False, years=TEST_YEARS):
     """Align each model and seed to the validated fold, ticker, and date keys."""
+    years = checked_years(years)
+    sample_count = TEST_SAMPLE_COUNT if years == TEST_YEARS else sum(TEST_SAMPLE_COUNTS[y] for y in years)
     required_baseline = [*FORECAST_KEYS, "regime", "target_end_date", "target", "persistence", "garch"]
-    if (len(baseline) != TEST_SAMPLE_COUNT or not set(required_baseline).issubset(baseline.columns)
+    if (len(baseline) != sample_count or not set(required_baseline).issubset(baseline.columns)
             or baseline[required_baseline].isna().any(axis=None)):
-        raise ValueError(f"Expected {TEST_SAMPLE_COUNT:,} complete held-out baseline rows")
+        raise ValueError(f"Expected {sample_count:,} complete held-out baseline rows")
     baseline = baseline.set_index(FORECAST_KEYS).sort_index()
     if not baseline.index.is_unique:
         raise ValueError("Duplicate forecast keys in held-out baseline rows")
     if require_all_tickers and set(baseline.index.get_level_values("ticker")) != set(TICKERS):
         raise ValueError(f"Stock comparison requires all ten benchmark tickers: {', '.join(TICKERS)}")
 
-    validate_run_coverage(forecasts, runs)
+    validate_run_coverage(forecasts, runs, years=years)
     if not {"regime", "target", "forecast"}.issubset(forecasts.columns):
         raise ValueError("Predictions must contain volatility regimes, targets, and forecasts")
     validate_metrics(runs, "Experiment run logs")
@@ -101,9 +106,9 @@ def align_forecasts(baseline, forecasts, runs, *, require_all_tickers=False):
     return baseline, predictions
 
 
-def compare_summaries(baseline, forecasts, runs, *, include_stocks=True):
+def compare_summaries(baseline, forecasts, runs, *, include_stocks=True, years=TEST_YEARS):
     """Score each seed on the same held-out rows and summarize across seeds."""
-    baseline, predictions = align_forecasts(baseline, forecasts, runs, require_all_tickers=include_stocks)
+    baseline, predictions = align_forecasts(baseline, forecasts, runs, require_all_tickers=include_stocks, years=years)
     logged = runs.set_index(RUN_KEYS)
 
     # Within each test year, space forecast origins five observed trading dates apart.
@@ -164,9 +169,9 @@ def compare_summaries(baseline, forecasts, runs, *, include_stocks=True):
     return summary.loc[~stock_rows], stocks
 
 
-def load_saved_forecasts(results, prepared=Path("data/prepared")):
+def load_saved_forecasts(results, prepared=Path("data/prepared"), *, years=TEST_YEARS):
     """Read a stable snapshot of the baseline, predictions, and run logs."""
-    manifests = {family: read_test_manifest(results, family) for family in MODEL_FAMILIES}
+    manifests = {family: read_test_manifest(results, family, years=years) for family in MODEL_FAMILIES}
     for family, manifest in manifests.items():
         if manifest and manifest.get("schema_version") == 2 and manifest["selected_configs"] != frozen_settings(family):
             raise ValueError(f"The {family} test manifest configuration differs from the frozen settings")
@@ -175,15 +180,20 @@ def load_saved_forecasts(results, prepared=Path("data/prepared")):
         load_test_tables(results, family, prepared, manifest) for family, manifest in manifests.items()
     ))
     for family, manifest in manifests.items():
-        if read_test_manifest(results, family) != manifest:
+        if read_test_manifest(results, family, years=years) != manifest:
             raise ValueError(f"The {family} test results changed while loading. Run the comparison again.")
     return baseline, pd.concat(forecasts, ignore_index=True), pd.concat(runs, ignore_index=True)
 
 
 def main():
-    results = Path("results")
-    baseline, forecasts, runs = load_saved_forecasts(results)
-    summary, stocks = compare_summaries(baseline, forecasts, runs)
+    parser = argparse.ArgumentParser(description=__doc__)
+    add_years_argument(parser)
+    parser.add_argument("--data", type=Path)
+    parser.add_argument("--output", "--results", dest="output", type=Path)
+    args = parser.parse_args()
+    years, prepared, results = resolve_paths(parser, args)
+    baseline, forecasts, runs = load_saved_forecasts(results, prepared, years=years)
+    summary, stocks = compare_summaries(baseline, forecasts, runs, years=years)
     name = "held_out_comparison.csv"
     stock_name = "held_out_per_stock.csv"
     with stage_result_files(results, (name, stock_name)) as staged:

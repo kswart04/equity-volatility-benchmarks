@@ -11,6 +11,7 @@ from threadpoolctl import threadpool_limits
 from .data import TEST_YEARS
 from .environment import CPU_THREADS, benchmark_environment
 from .io import load_split, sha256, write_json
+from .runner_options import checked_years
 
 
 BASELINE_MODELS = ("persistence", "garch")
@@ -122,11 +123,12 @@ def evaluate_baselines(root, *, years=TEST_YEARS):
     return pd.concat(predictions, ignore_index=True), parameters, timing
 
 
-def run_baselines(root, *, output=None):
+def run_baselines(root, *, output=None, years=TEST_YEARS):
+    years = checked_years(years)
     root = Path(root)
     out = root / "baselines" if output is None else Path(output)
     if out.exists(): raise FileExistsError(f"Baseline outputs already exist: {out}")
-    pred, parameters, timing = evaluate_baselines(root)
+    pred, parameters, timing = evaluate_baselines(root, years=years)
     rows = []
     for (fold, split), group in pred.groupby(["fold", "split"]):
         for model in BASELINE_MODELS:

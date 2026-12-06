@@ -2,6 +2,7 @@ import argparse
 from pathlib import Path
 from .io import download_prices, build_dataset
 from .baselines import run_baselines
+from .runner_options import add_years_argument, resolve_paths
 
 
 def main():
@@ -13,7 +14,8 @@ def main():
     build.add_argument("--input", type=Path, default=Path("data/raw/prices.csv"))
     build.add_argument("--output", type=Path, default=Path("data/prepared"))
     baselines = sub.add_parser("baselines", help="Evaluate persistence and GARCH on prepared rows")
-    baselines.add_argument("--data", type=Path, default=Path("data/prepared"))
+    baselines.add_argument("--data", type=Path, default=None)
+    add_years_argument(baselines)
     baselines.add_argument("--output", type=Path, help="Write a fresh baseline export outside the prepared snapshot")
     args = parser.parse_args()
     try:
@@ -24,8 +26,9 @@ def main():
             result = build_dataset(args.input, args.output)
             print(f"All dataset checks {result['status']}; outputs: {args.output}")
         else:
-            output = args.output or args.data / "baselines"
-            result = run_baselines(args.data, output=output)
+            years, data, _ = resolve_paths(baselines, args)
+            output = args.output or data / "baselines"
+            result = run_baselines(data, output=output, years=years)
             print(f"Saved {len(result)} baseline metric rows in {output}")
     except (ValueError, RuntimeError, FileExistsError) as exc:
         parser.exit(1, f"Error: {exc}\n")
