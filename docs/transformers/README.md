@@ -110,3 +110,31 @@ paired runs. It beat GARCH in 2020 and 2021 and trailed in 2022 and 2023. Exclud
 GARCH averaged 0.42627 versus 0.42849 for the QLIKE-trained model. The aggregate ranking
 depends on 2020. These exploratory validation scores reuse checkpoint-selection data.
 The original held-out comparison remains the primary benchmark.
+
+## How do forecasts change around volatility spikes?
+
+Run `python -m benchmark.spike_recovery` with the prepared snapshot and saved nine-model forecasts.
+For each ticker and fold, estimate the 90th percentile and median of trailing five-day volatility
+from eligible training rows. Within each test year, mark a crossing above the 90th percentile
+as onset and wait for the first close at or below the median before allowing a new episode.
+Skip episodes already above threshold at the first close. Keep incomplete episodes for available
+phases only. The five-day follow-up includes any subsequent shocks.
+
+| Forecast close | Stock events | Lowest MAE | Patch MAE | Patch bias |
+| --- | ---: | --- | ---: | ---: |
+| Before crossing | 147 | GARCH 0.19038 | 0.21623 | −0.18668 |
+| Crossing | 147 | GRU 0.10945 | 0.11832 | +0.01135 |
+| Recovery | 143 | Random Forest 0.09672 | 0.11205 | +0.01978 |
+| Five sessions after recovery | 140 | XGBoost 0.09927 | 0.10253 | −0.00648 |
+
+Bias is forecast minus actual annualized volatility. Average errors across seeds within events.
+Each forecast targets the next five returns. The prior target contains the crossing-day return,
+whereas the onset target starts the following session. Events are identified retrospectively.
+The change in errors therefore cannot establish advance detection or reaction speed.
+These are the original held-out models, including the MSE-trained patch model.
+
+[Event dates](../../results/spike_dates.csv) · [All nine models](../../results/spike_scores.csv) ·
+[Patch minus GRU MAE intervals](../../results/spike_intervals.csv)
+
+We resampled 20-date blocks within test years 2,000 times (seed 576), keeping stocks together
+and using the same sampled dates for both models. All four exploratory 95% intervals include zero.
