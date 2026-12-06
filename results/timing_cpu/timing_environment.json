@@ -1,0 +1,31 @@
+{
+  "cpu": "Intel(R) Core(TM) Ultra 9 288V",
+  "architecture": "AMD64",
+  "cpu_threads": 1,
+  "device": "cpu",
+  "logical_cpus": 8,
+  "platform": "Windows-11-10.0.26200-SP0",
+  "python_version": "3.12.14",
+  "arch_version": "9.0.0",
+  "numpy_version": "2.5.5",
+  "pandas_version": "3.1.2",
+  "scikit_learn_version": "1.9.1",
+  "scipy_version": "1.18.1",
+  "threadpoolctl_version": "3.8.0",
+  "torch_version": "2.15.0",
+  "xgboost_version": "3.4.1",
+  "folds": [
+    2021,
+    2022,
+    2023,
+    2024
+  ],
+  "learned_model_seed": 576,
+  "started_at_utc": "2026-12-05T22:39:27.300371+00:00",
+  "completed_at_utc": "2026-12-05T22:47:45.125369+00:00",
+  "prepared_manifest_sha256": "684ee01ad63719268058294a3f0507f07bb1a34fe0869fec52295e7b64d18f8d",
+  "configuration_sha256": {
+    "selected_transformer_configs.json": "9f8e48a6003b365576000ee3fbe05348934885346a7a14e1e4762986453c1ddc",
+    "selected_model_configs.json": "f40133740190b999203daa9f5be76da8fd7b1c64cae0470f39f7f192b5e620e3"
+  }
+}

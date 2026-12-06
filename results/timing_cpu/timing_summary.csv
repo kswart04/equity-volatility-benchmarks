@@ -1,0 +1,10 @@
+model,folds,mean_fit_seconds,mean_inference_seconds,model_size,size_definition
+DailyTransformer,4,22.385018049972132,0.15577045013196766,19113.0,trainable neural network parameters
+GRUModel,4,28.79737544991076,0.12033327505923808,23913.0,trainable neural network parameters
+LSTMModel,4,16.285555799957365,0.08546702505555004,31465.0,trainable neural network parameters
+PatchTransformer,4,16.328769024810754,0.11849805002566427,20713.0,trainable neural network parameters
+RandomForest,4,38.52702405012678,0.03826485003810376,120965.0,Random Forest tree nodes
+Ridge,4,0.004470675019547343,0.0003675001207739115,71.0,regression coefficients plus intercept
+XGBoost,4,0.7802920249523595,0.0036749752471223474,2981.0,XGBoost tree nodes
+garch,4,0.13933417538646609,0.10814770008437335,30.0,GARCH coefficients across stock models
+persistence,4,,9.322504047304392e-05,0.0,no fitted coefficients
