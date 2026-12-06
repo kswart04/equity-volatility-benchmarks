@@ -77,14 +77,15 @@ def model_scores(weights, losses, counts, models):
 
 
 def bootstrap_comparison(baseline, forecasts, *, block_lengths=(DEFAULT_BLOCK_LENGTH,),
-                         replications=DEFAULT_REPLICATIONS, seed=DEFAULT_SEED):
+                         replications=DEFAULT_REPLICATIONS, seed=DEFAULT_SEED,
+                         reference=REFERENCE_MODEL, comparators=COMPARATORS):
     """Return point differences and percentile intervals for aligned out-of-sample forecasts."""
-    models = (REFERENCE_MODEL, *COMPARATORS)
+    models = (reference, *comparators)
     predictions = pd.DataFrame({key: forecast for key, forecast in forecasts.items() if key[0] in models})
     folds, losses, counts = losses_by_date(baseline.target, predictions)
     model_names = predictions.columns.get_level_values(0).to_numpy()
     if set(model_names) != set(models):
-        raise ValueError("Bootstrap forecasts must cover XGBoost and all seven comparators")
+        raise ValueError("Bootstrap forecasts must cover the reference model and all comparators")
     observed = model_scores(np.ones((1, len(folds))), losses, counts, model_names)
 
     rows = []
@@ -92,11 +93,11 @@ def bootstrap_comparison(baseline, forecasts, *, block_lengths=(DEFAULT_BLOCK_LE
         # Restarting the generator makes each length reproducible on its own.
         weights = sample_date_weights(folds, length, replications, np.random.default_rng(seed))
         sampled = model_scores(weights, losses, counts, model_names)
-        for comparator in COMPARATORS:
-            point = observed[REFERENCE_MODEL][0] - observed[comparator][0]
-            lower, upper = np.quantile(sampled[REFERENCE_MODEL] - sampled[comparator], [0.025, 0.975], axis=0)
+        for comparator in comparators:
+            point = observed[reference][0] - observed[comparator][0]
+            lower, upper = np.quantile(sampled[reference] - sampled[comparator], [0.025, 0.975], axis=0)
             for metric, difference, low, high in zip(METRICS, point, lower, upper, strict=True):
-                rows.append(dict(reference_model=REFERENCE_MODEL, comparator=comparator, metric=metric,
+                rows.append(dict(reference_model=reference, comparator=comparator, metric=metric,
                                  observed_difference=difference, ci_lower=low, ci_upper=high, confidence_level=0.95,
                                  block_length=length, replications=replications, bootstrap_seed=seed,
                                  trading_dates=len(folds), samples=int(counts.sum())))
