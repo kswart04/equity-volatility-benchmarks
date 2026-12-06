@@ -100,3 +100,17 @@ terminal displays those values as `N/A`. The command also writes
 ```sh
 python -m benchmark.compare_forecasts
 ```
+
+## Do the Transformers outperform recurrent networks?
+
+Run `python -m benchmark.compare_neural` to regenerate the [paired differences](neural_comparison.csv).
+Each difference is the Transformer score minus the recurrent score. Negative values favor the Transformer.
+The calculation resamples 20-date blocks within each test year 2,000 times, keeping all stocks and models together.
+
+All four pairwise 95% intervals included zero for both RMSE and MAE. For example,
+patch minus GRU RMSE was 0.00035 with an interval of −0.00218 to 0.00267.
+GRU had lower QLIKE than patch by 0.02608 (95% interval 0.01351 to 0.04205).
+This was the only interval among twelve to exclude zero. These exploratory
+intervals have no multiple-comparison adjustment. The legacy forecasts lack
+complete execution metadata, so the analysis verifies forecast alignment and
+saved scores but cannot establish identical runtime conditions across models.

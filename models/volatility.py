@@ -57,20 +57,39 @@ class DailyTransformer(nn.Module):
         return self.head(self.encoder(x), ticker)
 
 
-class PatchTransformer(nn.Module):
-    """Encode non-overlapping five-day patches independently per feature."""
+class TokenBlock(nn.Module):
+    """Keep the encoder's post-norm feed-forward path and skip token mixing."""
 
-    def __init__(self, lookback: int = 20, ticker_count: int = 10, dropout: float = 0.1):
+    def __init__(self, layer):
         super().__init__()
-        if lookback < 5 or lookback % 5:
-            raise ValueError("lookback must be a positive multiple of five")
+        self.norm1 = layer.norm1
+        self.feed_forward = nn.Sequential(layer.linear1, nn.ReLU(), layer.dropout,
+                                          layer.linear2, layer.dropout2)
+        self.norm2 = layer.norm2
+
+    def forward(self, x):
+        x = self.norm1(x)
+        return self.norm2(x + self.feed_forward(x))
+
+
+class PatchTransformer(nn.Module):
+    """Encode non-overlapping patches independently per feature."""
+
+    def __init__(self, lookback: int = 20, ticker_count: int = 10, dropout: float = 0.1,
+                 *, patch_size: int = 5, attention: bool = True):
+        super().__init__()
+        if patch_size < 1 or lookback < 1 or lookback % patch_size:
+            raise ValueError("lookback must be a positive multiple of patch_size")
         self.lookback = lookback
-        self.encoder = TemporalEncoder(5, lookback // 5, dropout)
+        self.patch_size = patch_size
+        self.encoder = TemporalEncoder(patch_size, lookback // patch_size, dropout)
         self.head = VolatilityHead(3 * 32, ticker_count)
+        if not attention:
+            self.encoder.blocks = nn.Sequential(*(TokenBlock(layer) for layer in self.encoder.blocks))
 
     def forward(self, x: Tensor, ticker: Tensor) -> Tensor:
         check_window(x, self.lookback)
         # [batch, features, patches, days]. Each feature uses the same encoder.
-        patches = x.transpose(1, 2).unfold(dimension=2, size=5, step=5)
+        patches = x.transpose(1, 2).unfold(dimension=2, size=self.patch_size, step=self.patch_size)
         channel_summaries = self.encoder(patches.flatten(0, 1))
         return self.head(channel_summaries.reshape(x.shape[0], 3 * 32), ticker)
