@@ -202,7 +202,7 @@ def test_comparison_command_rejects_missing_gru_seed(saved_comparison, monkeypat
         frame.loc[~missing_seed].to_csv(path, index=False)
 
     monkeypatch.chdir(results.parent)
-    monkeypatch.setattr(sys, "argv", ["compare_forecasts"])
+    monkeypatch.setattr(sys, "argv", ["compare_forecasts", "--years", "2021", "2022", "2023", "2024"])
     with pytest.raises(ValueError, match=r"Missing required experiment runs: .*GRUModel.*578"):
         compare_forecasts.main()
     assert not (results / "held_out_comparison.csv").exists()
@@ -211,7 +211,7 @@ def test_comparison_command_rejects_missing_gru_seed(saved_comparison, monkeypat
 def test_comparison_command_prints_na_and_leaves_csv_deviations_blank(saved_comparison, monkeypatch, capsys):
     results, _ = saved_comparison
     monkeypatch.chdir(results.parent)
-    monkeypatch.setattr(sys, "argv", ["compare_forecasts"])
+    monkeypatch.setattr(sys, "argv", ["compare_forecasts", "--years", "2021", "2022", "2023", "2024"])
     with pytest.warns(UserWarning, match="Legacy transformer results.*per-run lookback"):
         compare_forecasts.main()
     output = capsys.readouterr().out
@@ -233,7 +233,7 @@ def runner_command(request, saved_comparison, monkeypatch):
     family, runner = request.param
     config_path = compare_forecasts.FROZEN_CONFIG_DIR / CONFIG_FILENAMES[family]
     monkeypatch.setattr(sys, "argv", [
-        f"{family}_test", "--data", str(prepared), "--configs", str(config_path), "--output", str(results),
+        f"{family}_test", "--years", "2021", "2022", "2023", "2024", "--data", str(prepared), "--configs", str(config_path), "--output", str(results),
     ])
     return runner, family, results, prepared, config_path
 
@@ -453,3 +453,88 @@ def test_2025_runner_roundtrip_comparison_cli(tmp_path, monkeypatch, comparison_
     assert not Path('results/held_out_comparison.csv').exists()
     with pytest.raises(ValueError, match='required model, fold, and seed schedule'):
         compare_forecasts.load_saved_forecasts(results, prepared)
+
+
+@pytest.mark.parametrize('family,runner', [
+    ('transformer', transformer_test), ('recurrent', recurrent_test), ('traditional', traditional_test),
+])
+def test_no_year_flag_runs_2021_through_2025(tmp_path, monkeypatch, comparison_inputs, family, runner):
+    _, forecasts, runs = comparison_inputs
+    models = FAMILY_MODELS[family]
+    forecasts = forecasts.loc[forecasts.model.isin(models)]
+    runs = runs.loc[runs.model.isin(models)]
+    forecasts = pd.concat([forecasts, forecasts.loc[forecasts.fold.eq(2024)].replace({'fold':{2024:2025}})])
+    runs = pd.concat([runs, runs.loc[runs.fold.eq(2024)].replace({'fold':{2024:2025}})])
+    prepared = tmp_path/'data/combined-2021-2025/prepared'
+    prepared.mkdir(parents=True)
+    (prepared/'manifest.json').write_text('{}')
+    def evaluate(path, configs, config_hash, *, years):
+        assert path == Path('data/combined-2021-2025/prepared')
+        assert years == (2021,2022,2023,2024,2025)
+        return runs.assign(config_sha256=config_hash).to_dict('records'), [forecasts]
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(runner, 'evaluate', evaluate)
+    config = compare_forecasts.FROZEN_CONFIG_DIR/CONFIG_FILENAMES[family]
+    monkeypatch.setattr(sys, 'argv', [family+'_test','--configs',str(config)])
+    runner.main()
+    manifest = json.loads(Path(f'results/2021-2025/{family}_test_manifest.json').read_text())
+    assert manifest['folds'] == [2021,2022,2023,2024,2025]
+    assert manifest['status'] == 'complete'
+    assert not Path(f'results/{family}_test_runs.csv').exists()
+
+
+def test_combined_snapshot_built_offline_from_checked_handoff(tmp_path):
+    from benchmark.runner_options import prepare_default_data
+    project = compare_forecasts.FROZEN_CONFIG_DIR.parent
+    destination = tmp_path/'combined'
+    prepare_default_data(destination/'prepared', handoff=project/'handoff/prepared-data-2025.zip')
+    from benchmark.io import load_split
+    assert sum(len(load_split(destination/'prepared',year,'test')['target']) for year in range(2021,2026)) == 12300
+    manifest = json.loads((destination/'prepared/manifest.json').read_text())
+    assert set(manifest['files_sha256']) >= {f'fold_{year}/test.npz' for year in range(2021,2026)}
+    from io import BytesIO
+    from zipfile import ZipFile
+    from benchmark.io import sha256
+    before = sha256(destination/'prepared/manifest.json')
+    prepare_default_data(destination/'prepared', handoff=project/'handoff/prepared-data-2025.zip')
+    assert sha256(destination/'prepared/manifest.json') == before
+    for year in range(2021,2026):
+        archive_path = project/'handoff'/('prepared-data-2025.zip' if year==2025 else 'prepared-data-2018-2024.zip')
+        prefix = 'data/extension-2025/prepared' if year==2025 else 'data/prepared'
+        with ZipFile(archive_path) as archive:
+            for split in ('train','validation','test'):
+                with np.load(BytesIO(archive.read(f'{prefix}/fold_{year}/{split}.npz'))) as reference:
+                    actual = load_split(destination/'prepared', year, split)
+                    for key in ('x','target','ticker_id'):
+                        np.testing.assert_array_equal(actual[key], reference[key])
+
+
+def test_default_baselines_and_comparison_cover_all_five_years(tmp_path, monkeypatch, comparison_inputs):
+    from benchmark import __main__ as command, baselines
+    from benchmark.forecast_results import run_test
+    baseline, forecasts, runs = comparison_inputs
+    baseline, forecasts, runs = [pd.concat([f, f.loc[f.fold.eq(2024)].replace({'fold':{2024:2025}})]) for f in (baseline,forecasts,runs)]
+    prepared = tmp_path/'data/combined-2021-2025/prepared'
+    prepared.mkdir(parents=True)
+    (prepared/'manifest.json').write_text('{}')
+    monkeypatch.chdir(tmp_path)
+    def baseline_evaluate(root, *, years):
+        assert root == Path('data/combined-2021-2025/prepared')
+        assert years == (2021,2022,2023,2024,2025)
+        return baseline.assign(split='test'), [], []
+    monkeypatch.setattr(baselines, 'evaluate_baselines', baseline_evaluate)
+    monkeypatch.setattr(sys, 'argv', ['benchmark','baselines'])
+    command.main()
+    results = Path('results/2021-2025')
+    for family, models in FAMILY_MODELS.items():
+        def evaluate(path, configs, config_hash, *, years):
+            assert years == (2021,2022,2023,2024,2025)
+            return runs.loc[runs.model.isin(models)].assign(config_sha256=config_hash).to_dict('records'), [forecasts.loc[forecasts.model.isin(models)]]
+        run_test(results, family, prepared, compare_forecasts.FROZEN_CONFIG_DIR/CONFIG_FILENAMES[family], evaluate)
+    monkeypatch.setattr(compare_forecasts, 'TEST_SAMPLE_COUNTS', {year:100 for year in range(2021,2026)})
+    monkeypatch.setattr(sys, 'argv', ['compare_forecasts'])
+    compare_forecasts.main()
+    summary = pd.read_csv(results/'held_out_comparison.csv')
+    assert summary.loc[summary.group.eq('Overall'), 'samples'].eq(500).all()
+    assert set(summary.group) >= set(map(str,range(2021,2026)))
+    assert not Path('results/held_out_comparison.csv').exists()

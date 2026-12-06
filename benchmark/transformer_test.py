@@ -52,7 +52,7 @@ def main():
     add_years_argument(parser)
     args = parser.parse_args()
     years, args.data, args.output = resolve_paths(parser, args)
-    run_test(args.output, "transformer", args.data, args.configs, evaluate, years=years if args.years is not None else None)
+    run_test(args.output, "transformer", args.data, args.configs, evaluate, years=years)
 
 
 if __name__ == "__main__":

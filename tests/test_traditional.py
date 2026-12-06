@@ -115,7 +115,7 @@ def test_multi_seed_isolated_output(tmp_path, split, monkeypatch):
     config_path = FROZEN_CONFIG_DIR / "selected_model_configs.json"
     frozen = config_path.read_bytes()
     monkeypatch.setattr(traditional_test, "load_split", lambda *_: split)
-    monkeypatch.setattr(sys, "argv", ["traditional_test", "--multi-seed", "--data", str(prepared),
+    monkeypatch.setattr(sys, "argv", ["traditional_test", "--multi-seed", "--years", "2021", "2022", "2023", "2024", "--data", str(prepared),
                                      "--configs", str(config_path), "--output", str(tmp_path)])
     traditional_test.main()
 

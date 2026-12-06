@@ -65,9 +65,9 @@ def main():
     if args.multi_seed:
         output = args.output / "traditional_seed_robustness"
         run_test(output, "traditional", args.data, args.configs,
-                 partial(evaluate, model_seeds=ROBUSTNESS_MODEL_SEEDS), model_seeds=ROBUSTNESS_MODEL_SEEDS, years=years if args.years is not None else None)
+                 partial(evaluate, model_seeds=ROBUSTNESS_MODEL_SEEDS), model_seeds=ROBUSTNESS_MODEL_SEEDS, years=years)
     else:
-        run_test(args.output, "traditional", args.data, args.configs, evaluate, years=years if args.years is not None else None)
+        run_test(args.output, "traditional", args.data, args.configs, evaluate, years=years)
 
 
 if __name__ == "__main__":

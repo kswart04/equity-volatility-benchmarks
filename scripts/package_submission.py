@@ -49,6 +49,7 @@ def submission_files(root):
     files.update(Path("results") / name for name in RESULT_FILES)
     files.update(Path(name) for name in (
         HANDOFF, "handoff/README.md", "handoff/prepared-data-2018-2024.sha256",
+        "handoff/prepared-data-2025.zip", "handoff/prepared-data-2025.sha256",
         "reproduction/README.md", "reproduction/audit.md", "reproduction/reproduce_random_forest.py",
         "reproduction/results/metrics.csv", "reproduction/results/run.json",
     ))
@@ -72,10 +73,11 @@ def submission_files(root):
     for path in files:
         if not (root / path).resolve().is_relative_to(root):
             raise ValueError(f"Submission file points outside the project: {path}")
-    handoff = root / HANDOFF
-    expected = handoff.with_suffix(".sha256").read_text(encoding="utf-8").split()[0]
-    if digest(handoff) != expected:
-        raise ValueError("Prepared-data handoff checksum mismatch")
+    for name in (HANDOFF, "handoff/prepared-data-2025.zip"):
+        handoff = root / name
+        expected = handoff.with_suffix(".sha256").read_text(encoding="utf-8").split()[0]
+        if digest(handoff) != expected:
+            raise ValueError(f"Prepared-data handoff checksum mismatch: {name}")
     return sorted(files)
 
 

@@ -6,8 +6,10 @@ RMSE, LSTM had the lowest MAE, and GARCH had the lowest QLIKE.
 [Held-out results](results/held_out_comparison.md) · [Per-stock scores](results/held_out_per_stock.csv)
 
 The additional held-out **2025 dataset is ready**: [download/extract and run](docs/data-2025.md).
-The existing test, baseline and comparison commands accept `--years 2025`;
-they select the extension dataset and save learned-model results under `results/2025`.
+The existing test, baseline and comparison commands now default to **2021–2025**.
+They automatically prepare all five folds offline and save learned-model results
+under `results/2021-2025`. Use `--years 2025` for 2025 alone, or
+`--years 2021 2022 2023 2024` to reproduce the original four-year schedule.
 
 ## Set up the project
 
@@ -101,9 +103,12 @@ exploratory and conditional on the fitted models and observed period.
 
 ## Rerun experiments
 
-With the handoff extracted, the three held-out runners use the frozen
-configurations and write predictions, run logs, and grouped metrics under
-`results/`. Use `--output` to keep a rerun in its own directory.
+The three held-out runners now default to the five 2021–2025 folds, using the
+frozen configurations and writing predictions, run logs, and grouped metrics
+under `results/2021-2025/`. On first use, the combined dataset is built offline
+from the checked 2025 handoff. Use `--output` to choose another results directory.
+The archived scores above still describe the completed 2021–2024 experiments;
+changing the runner default does not create new trained results.
 
 ```sh
 python -m benchmark.transformer_test

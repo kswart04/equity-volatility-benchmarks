@@ -121,7 +121,7 @@ def save_manifest(output, manifest_name, manifest):
 
 def run_test(output, family, prepared, config_path, evaluate, *, model_seeds=None, years=None):
     """Publish standard filenames only after the new run has a complete archive."""
-    explicit_years = years is not None
+    explicit_years = years is None or tuple(years) != TEST_YEARS
     years = checked_years(years)
     output.mkdir(parents=True, exist_ok=True)
     manifest_name = f"{family}_test_manifest.json"
