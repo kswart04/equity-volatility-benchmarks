@@ -166,3 +166,19 @@ lowest mean RMSE (0.18577 versus 0.18848 for full), MAE and QLIKE, with lower RM
 full in three years. The full model did better in 2023. Removing volume alone helped most
 in 2020. These are exploratory validation comparisons. [All runs](../../results/feature_validation.csv)
 and [full-model validation forecasts](../../results/patch_validation.csv.gz).
+
+## Interval 6. Combine patch and GARCH forecasts
+
+Run `python -m benchmark.hybrid` after Interval 5. The forecast is a weighted average
+of annualized volatilities. Select the patch fraction from 0%, 25%, 50%, 75% and 100%
+by minimum prior-year validation RMSE averaged over seeds. Ties favor less patch weight.
+Freeze that fraction for the next year. The selected fractions were 0%, 75%, 50% and
+100% for 2021 through 2024. The remaining weight goes to GARCH.
+
+Across the 9,850 test pairs, pooled RMSE was 0.14530 versus patch 0.14637 and GARCH
+0.15102. MAE was 0.10482 versus patch 0.10337. QLIKE was 0.49324 versus GARCH 0.46655.
+Pool annual squared RMSE by sample count before taking the square root within each
+seed, then average seeds. For MAE and QLIKE use sample-weighted annual means.
+The blend beat both standalone models on RMSE in 2022 and 2023. This exploratory
+extension uses previously analyzed years and needs independent confirmation.
+[Validation grid and frozen test scores](../../results/hybrid_scores.csv)
