@@ -155,3 +155,14 @@ the median of 31 warm calls. The [run table](../../results/architecture_validati
 includes single-example latency, training time and RMSE by regime.
 
 ![Validation accuracy and batch latency](../../results/architecture_frontier.png)
+
+## Interval 5. Which inputs help?
+
+Run `python -m benchmark.feature_study`. We retrained the original MSE patch model under
+seven conditions, four validation years (2020–2023) and three seeds. Masking standardized
+channels at zero and assigning one shared ticker ID for the no-ticker condition preserves
+network size. The single-feature runs retain ticker identity. Returns plus ticker had the
+lowest mean RMSE (0.18577 versus 0.18848 for full), MAE and QLIKE, with lower RMSE than
+full in three years. The full model did better in 2023. Removing volume alone helped most
+in 2020. These are exploratory validation comparisons. [All runs](../../results/feature_validation.csv)
+and [full-model validation forecasts](../../results/patch_validation.csv.gz).
