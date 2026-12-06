@@ -12,7 +12,7 @@ from uuid import uuid4
 import numpy as np
 import pandas as pd
 
-from .data import TICKERS, FEATURES, validate_prices, make_features, make_windows, prepare_fold
+from .data import TICKERS, FEATURES, TEST_YEARS, SUPPORTED_TEST_YEARS, validate_prices, make_features, make_windows, prepare_fold
 
 
 def sha256(path):
@@ -82,12 +82,15 @@ def download_prices(path, tickers=TICKERS):
     return raw
 
 
-def build_dataset(raw_path, output, tickers=TICKERS):
-    """Validate and atomically export all four folds without any network access."""
+def build_dataset(raw_path, output, tickers=TICKERS, *, years=TEST_YEARS):
+    """Validate and atomically export selected folds without any network access."""
     raw_path, output = Path(raw_path), Path(output)
     if output.exists():
         raise FileExistsError(f"Output already exists: {output}; choose a new directory")
-    prices = validate_prices(pd.read_csv(raw_path), tickers)
+    years = tuple(years)
+    if not years or len(set(years)) != len(years) or any(y not in SUPPORTED_TEST_YEARS for y in years):
+        raise ValueError("Select distinct supported test years (2021–2025)")
+    prices = validate_prices(pd.read_csv(raw_path), tickers, end_year=max(2024, max(years)))
     features = make_features(prices)
     windows = make_windows(features, tickers)
     source_path = raw_path.with_suffix(".source.json")
@@ -114,7 +117,7 @@ def build_dataset(raw_path, output, tickers=TICKERS):
         report["sample_check"] = {"passed":passed, "ticker":str(first.ticker),
             "forecast_date":str(sample.date.iloc[19].date()), "target_end_date":str(sample.date.iloc[24].date()),
             "target_volatility_5d":observed, "recomputed_from_five_returns":recomputed}
-        for year in (2021, 2022, 2023, 2024):
+        for year in years:
             print(f"Preparing fold {year}", flush=True)
             fold = prepare_fold(features, year, tickers, windows=windows)
             folder = stage / f"fold_{year}"
@@ -149,7 +152,7 @@ def build_dataset(raw_path, output, tickers=TICKERS):
 
 def load_split(root, year, split):
     """Return NumPy arrays plus aligned metadata, verifying hashes before use."""
-    if split not in ("train", "validation", "test") or year not in (2021, 2022, 2023, 2024):
+    if split not in ("train", "validation", "test") or year not in SUPPORTED_TEST_YEARS:
         raise ValueError("Unknown fold or split")
     root = Path(root)
     manifest = json.loads((root / "manifest.json").read_text())

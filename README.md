@@ -5,6 +5,8 @@ forecasting. On 9,850 held-out stock-date pairs, XGBoost had the lowest observed
 RMSE, LSTM had the lowest MAE, and GARCH had the lowest QLIKE.
 [Held-out results](results/held_out_comparison.md) · [Per-stock scores](results/held_out_per_stock.csv)
 
+The additional held-out **2025 dataset is ready**: [download/extract and load](docs/data-2025.md).
+
 ## Set up the project
 
 Use Python 3.12 in a fresh virtual environment. The timing rerun and reference

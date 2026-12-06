@@ -6,10 +6,13 @@ TICKERS = ("AAPL", "MSFT", "GOOGL", "AMZN", "TSLA", "JPM", "GS", "BAC", "XOM", "
 FEATURES = ("log_return", "trailing_volatility_5d", "log_volume")
 ANNUALIZATION = np.sqrt(252)
 TEST_YEARS = (2021, 2022, 2023, 2024)
+SUPPORTED_TEST_YEARS = (*TEST_YEARS, 2025)
 
 
-def validate_prices(prices, tickers=TICKERS, *, check_calendar=True):
+def validate_prices(prices, tickers=TICKERS, *, check_calendar=True, end_year=2024):
     """Reject incomplete/ambiguous inputs instead of imputing or skipping them."""
+    if end_year not in (2024, 2025):
+        raise ValueError("Coverage must end in 2024 or 2025")
     required = {"ticker", "date", "adj_close", "volume"}
     if not required.issubset(prices.columns):
         raise ValueError(f"Required columns: {sorted(required)}")
@@ -26,11 +29,11 @@ def validate_prices(prices, tickers=TICKERS, *, check_calendar=True):
     values = p[["adj_close", "volume"]].to_numpy(dtype=float)
     if not np.isfinite(values).all() or (values[:, 0] <= 0).any() or (values[:, 1] < 0).any():
         raise ValueError("Prices must be finite and positive; volume finite and nonnegative")
-    if (p.date < "2018-01-01").any() or (p.date >= "2025-01-01").any():
-        raise ValueError("Data must lie within 2018-2024")
+    if (p.date < "2018-01-01").any() or (p.date >= f"{end_year+1}-01-01").any():
+        raise ValueError(f"Data must lie within 2018-{end_year}")
     if check_calendar:
         import exchange_calendars as xcals
-        expected = xcals.get_calendar("XNYS").sessions_in_range("2018-01-01", "2024-12-31").tz_localize(None)
+        expected = xcals.get_calendar("XNYS").sessions_in_range("2018-01-01", f"{end_year}-12-31").tz_localize(None)
         for ticker, group in p.groupby("ticker"):
             actual = pd.DatetimeIndex(group.date)
             missing, extra = expected.difference(actual), actual.difference(expected)
@@ -82,8 +85,8 @@ def make_windows(features, tickers=TICKERS, *, lookback=20):
 
 def prepare_fold(features, test_year, tickers=TICKERS, *, windows=None):
     """Purged chronological split, train-only transforms and regime assignment."""
-    if test_year not in TEST_YEARS:
-        raise ValueError("Test year must be 2021, 2022, 2023 or 2024")
+    if test_year not in SUPPORTED_TEST_YEARS:
+        raise ValueError("Test year must be one of 2021–2025")
     w = make_windows(features, tickers) if windows is None else windows
     m = w["metadata"]
     periods = {"train":("2018-01-01", f"{test_year-1}-01-01"),

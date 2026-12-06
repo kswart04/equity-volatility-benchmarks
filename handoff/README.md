@@ -18,3 +18,9 @@ files are ignored by Git. [Environment setup](../README.md#set-up-the-project) Â
 
 Archive SHA-256: recorded in `prepared-data-2018-2024.sha256` beside this file.
 The archive's manifest also contains hashes for all original dataset exports.
+
+## Additional held-out 2025 data
+
+`prepared-data-2025.zip` supplies the isolated 2025 fold under
+`data/extension-2025/`, with raw continuation, provenance and an independent
+audit. It does not replace the original archive. [Load and verify](../docs/data-2025.md).
