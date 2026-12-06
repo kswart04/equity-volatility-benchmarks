@@ -50,7 +50,8 @@ def predict(model, loader):
     return predictions
 
 
-def train_model(model_type, training, validation, target, *, learning_rate=0.001, dropout=0.1, seed=576, lookback=20):
+def train_model(model_type, training, validation, target, *, learning_rate=0.001, dropout=0.1, seed=576, lookback=20,
+                training_loss=torch.nn.functional.mse_loss):
     for name, loader in (("training", training), ("validation", validation)):
         if not isinstance(loader, DataLoader) or not len(loader):
             raise ValueError(f"The {name} dataset must produce at least one batch")
@@ -71,7 +72,7 @@ def train_model(model_type, training, validation, target, *, learning_rate=0.001
             forecast = model(x, ticker)
             if forecast.shape != (len(x),) or y.shape != forecast.shape:
                 raise ValueError("Training batches require one prediction and target per input window")
-            loss = (forecast - y).square().mean()
+            loss = training_loss(forecast, y)
             if not torch.isfinite(loss):
                 if not torch.isfinite(forecast).all():
                     raise RuntimeError(f"Nonfinite training predictions at epoch {epoch}, batch {batch}")

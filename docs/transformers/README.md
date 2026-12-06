@@ -90,3 +90,95 @@ The first two panels compare forecasts from GARCH, PatchTST, XGBoost, GRU, and L
 The existing predictions support a paired block-bootstrap comparison that resamples contiguous trading dates together across stocks. This would quantify uncertainty in the small patch–daily error gap. New training runs could test feature ablations (remove volume or trailing volatility separately), patch length, or the effect of shared channel encoding. Each experiment should use a fixed validation protocol and report compute cost alongside accuracy. A later, untouched evaluation period would allow prospective confirmation of hypotheses developed from the existing test results.
 
 The unified benchmark includes the Random Forest, LSTM, and GRU scores on the same dates, along with Ridge Regression and XGBoost. [Unified held-out comparison](../../results/held_out_comparison.md)
+
+## Does the training loss change the ranking?
+
+Run `python -m benchmark.loss_comparison` after extracting the prepared data.
+The [validation results](../../results/loss_validation.csv) cover 24 patch fits and four matched GARCH scores.
+For each validation year from 2020 through 2023, train on 2018 through the previous year.
+Pair seeds 576–578 at learning rate 0.0003 and dropout 0.1. Both variants select checkpoints by validation MSE.
+The alternative loss is r − log(r) − 1, where r is observed divided by predicted variance, each floored at 1e−12.
+
+| Training method | Mean annual MAE | Mean annual RMSE | Mean annual QLIKE |
+| --- | ---: | ---: | ---: |
+| Patch, volatility MSE | 0.12673 | 0.18848 | 0.73219 |
+| Patch, variance QLIKE | 0.12932 | 0.18694 | 0.59011 |
+| GARCH | 0.13515 | 0.19142 | 0.64475 |
+
+Average seed scores within years, then weight years equally. QLIKE training lowered QLIKE in 11 of 12
+paired runs. It beat GARCH in 2020 and 2021 and trailed in 2022 and 2023. Excluding 2020,
+GARCH averaged 0.42627 versus 0.42849 for the QLIKE-trained model. The aggregate ranking
+depends on 2020. These exploratory validation scores reuse checkpoint-selection data.
+The original held-out comparison remains the primary benchmark.
+
+## How do forecasts change around volatility spikes?
+
+Run `python -m benchmark.spike_recovery` with the prepared snapshot and saved nine-model forecasts.
+For each ticker and fold, estimate the 90th percentile and median of trailing five-day volatility
+from eligible training rows. Within each test year, mark a crossing above the 90th percentile
+as onset and wait for the first close at or below the median before allowing a new episode.
+Skip episodes already above threshold at the first close. Keep incomplete episodes for available
+phases only. The five-day follow-up includes any subsequent shocks.
+
+| Forecast close | Stock events | Lowest MAE | Patch MAE | Patch bias |
+| --- | ---: | --- | ---: | ---: |
+| Before crossing | 147 | GARCH 0.19038 | 0.21623 | −0.18668 |
+| Crossing | 147 | GRU 0.10945 | 0.11832 | +0.01135 |
+| Recovery | 143 | Random Forest 0.09672 | 0.11205 | +0.01978 |
+| Five sessions after recovery | 140 | XGBoost 0.09927 | 0.10253 | −0.00648 |
+
+Bias is forecast minus actual annualized volatility. Average errors across seeds within events.
+Each forecast targets the next five returns. The prior target contains the crossing-day return,
+whereas the onset target starts the following session. Events are identified retrospectively.
+The change in errors therefore cannot establish advance detection or reaction speed.
+These are the original held-out models, including the MSE-trained patch model.
+
+[Event dates](../../results/spike_dates.csv) · [All nine models](../../results/spike_scores.csv) ·
+[Patch minus GRU MAE intervals](../../results/spike_intervals.csv)
+
+We resampled 20-date blocks within test years 2,000 times (seed 576), keeping stocks together
+and using the same sampled dates for both models. All four exploratory 95% intervals include zero.
+
+## Interval 4. Architecture and inference cost
+
+Run `python -m benchmark.architecture` and `python -m benchmark.plot_architecture`.
+The screen uses 2020 and 2023 validation, seeds 576–578 and both model families.
+Each run uses a fixed shuffled order per seed, the original family learning rate, MSE and 20 days.
+The base uses width 32, four heads, two blocks and feed-forward width 64.
+Light removes one block, deep adds one, heads uses eight heads, wide doubles both widths,
+and tiny uses width 16, two heads, one block and feed-forward width 32.
+
+The light daily model averaged 0.22978 RMSE against 0.23125 for base and reduced
+warm batch latency from 1.76 to 0.84 ms. Differences are exploratory. Four concurrent
+single-thread workers shared the CPU. Each point averages six runs, each timed using
+the median of 31 warm calls. The [run table](../../results/architecture_validation.csv)
+includes single-example latency, training time and RMSE by regime.
+
+![Validation accuracy and batch latency](../../results/architecture_frontier.png)
+
+## Interval 5. Which inputs help?
+
+Run `python -m benchmark.feature_study`. We retrained the original MSE patch model under
+seven conditions, four validation years (2020–2023) and three seeds. Masking standardized
+channels at zero and assigning one shared ticker ID for the no-ticker condition preserves
+network size. The single-feature runs retain ticker identity. Returns plus ticker had the
+lowest mean RMSE (0.18577 versus 0.18848 for full), MAE and QLIKE, with lower RMSE than
+full in three years. The full model did better in 2023. Removing volume alone helped most
+in 2020. These are exploratory validation comparisons. [All runs](../../results/feature_validation.csv)
+and [full-model validation forecasts](../../results/patch_validation.csv.gz).
+
+## Interval 6. Combine patch and GARCH forecasts
+
+Run `python -m benchmark.hybrid` after Interval 5. The forecast is a weighted average
+of annualized volatilities. Select the patch fraction from 0%, 25%, 50%, 75% and 100%
+by minimum prior-year validation RMSE averaged over seeds. Ties favor less patch weight.
+Freeze that fraction for the next year. The selected fractions were 0%, 75%, 50% and
+100% for 2021 through 2024. The remaining weight goes to GARCH.
+
+Across the 9,850 test pairs, pooled RMSE was 0.14530 versus patch 0.14637 and GARCH
+0.15102. MAE was 0.10482 versus patch 0.10337. QLIKE was 0.49324 versus GARCH 0.46655.
+Pool annual squared RMSE by sample count before taking the square root within each
+seed, then average seeds. For MAE and QLIKE use sample-weighted annual means.
+The blend beat both standalone models on RMSE in 2022 and 2023. This exploratory
+extension uses previously analyzed years and needs independent confirmation.
+[Validation grid and frozen test scores](../../results/hybrid_scores.csv)
