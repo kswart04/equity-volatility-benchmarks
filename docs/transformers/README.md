@@ -77,3 +77,23 @@ With these training settings, both architectures were faster and more accurate w
 The top panel plots the forecast at each close alongside the volatility realized over the next five trading days. The lower panel shows when each model had the smaller recent absolute errors. The chart illustrates one stock, year and seed; the four-year tables measure performance across all tickers. Recreate the figure with Matplotlib installed using `python -m benchmark.forecast_case_study`.
 
 The existing predictions support a paired block-bootstrap comparison that resamples contiguous trading dates together across stocks. This would quantify uncertainty in the small patch–daily error gap. New training runs could test feature ablations (remove volume or trailing volatility separately), patch length, or the effect of shared channel encoding. Each experiment should use a fixed validation protocol and report compute cost alongside accuracy. Completing the seven-model comparison requires aligned Random Forest, LSTM and GRU results. A later, untouched evaluation period would allow prospective confirmation of hypotheses developed from the existing test results.
+
+## Does the training loss change the ranking?
+
+Run `python -m benchmark.loss_comparison` after extracting the prepared data.
+The [validation results](../../results/loss_validation.csv) cover 24 patch fits and four matched GARCH scores.
+For each validation year from 2020 through 2023, train on 2018 through the previous year.
+Pair seeds 576–578 at learning rate 0.0003 and dropout 0.1. Both variants select checkpoints by validation MSE.
+The alternative loss is r − log(r) − 1, where r is observed divided by predicted variance, each floored at 1e−12.
+
+| Training method | Mean annual MAE | Mean annual RMSE | Mean annual QLIKE |
+| --- | ---: | ---: | ---: |
+| Patch, volatility MSE | 0.12673 | 0.18848 | 0.73219 |
+| Patch, variance QLIKE | 0.12932 | 0.18694 | 0.59011 |
+| GARCH | 0.13515 | 0.19142 | 0.64475 |
+
+Average seed scores within years, then weight years equally. QLIKE training lowered QLIKE in 11 of 12
+paired runs. It beat GARCH in 2020 and 2021 and trailed in 2022 and 2023. Excluding 2020,
+GARCH averaged 0.42627 versus 0.42849 for the QLIKE-trained model. The aggregate ranking
+depends on 2020. These exploratory validation scores reuse checkpoint-selection data.
+The original held-out comparison remains the primary benchmark.

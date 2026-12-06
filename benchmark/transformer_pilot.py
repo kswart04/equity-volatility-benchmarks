@@ -24,7 +24,8 @@ def predict(model, loader):
     return torch.cat([model(x, ticker) for x, ticker, _ in loader])
 
 
-def train_model(model_type, training, validation, target, *, learning_rate=0.001, dropout=0.1, seed=576, lookback=20):
+def train_model(model_type, training, validation, target, *, learning_rate=0.001, dropout=0.1, seed=576, lookback=20,
+                training_loss=torch.nn.functional.mse_loss):
     torch.manual_seed(seed)
     model = model_type(dropout=dropout, lookback=lookback)
     optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate)
@@ -35,7 +36,7 @@ def train_model(model_type, training, validation, target, *, learning_rate=0.001
         model.train()
         for x, ticker, y in training:
             optimizer.zero_grad()
-            loss = (model(x, ticker) - y).square().mean()
+            loss = training_loss(model(x, ticker), y)
             loss.backward()
             optimizer.step()
         validation_loss = (predict(model, validation) - target).square().mean().item()
