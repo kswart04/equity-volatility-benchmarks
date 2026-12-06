@@ -138,3 +138,20 @@ These are the original held-out models, including the MSE-trained patch model.
 
 We resampled 20-date blocks within test years 2,000 times (seed 576), keeping stocks together
 and using the same sampled dates for both models. All four exploratory 95% intervals include zero.
+
+## Interval 4. Architecture and inference cost
+
+Run `python -m benchmark.architecture` and `python -m benchmark.plot_architecture`.
+The screen uses 2020 and 2023 validation, seeds 576–578 and both model families.
+Each run uses a fixed shuffled order per seed, the original family learning rate, MSE and 20 days.
+The base uses width 32, four heads, two blocks and feed-forward width 64.
+Light removes one block, deep adds one, heads uses eight heads, wide doubles both widths,
+and tiny uses width 16, two heads, one block and feed-forward width 32.
+
+The light daily model averaged 0.22978 RMSE against 0.23125 for base and reduced
+warm batch latency from 1.76 to 0.84 ms. Differences are exploratory. Four concurrent
+single-thread workers shared the CPU. Each point averages six runs, each timed using
+the median of 31 warm calls. The [run table](../../results/architecture_validation.csv)
+includes single-example latency, training time and RMSE by regime.
+
+![Validation accuracy and batch latency](../../results/architecture_frontier.png)
