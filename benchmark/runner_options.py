@@ -19,24 +19,30 @@ def checked_years(years):
     return years
 
 
-def prepare_default_data(prepared, *, handoff=Path('handoff/prepared-data-2025.zip')):
-    """Build all five folds offline once, without replacing an existing snapshot."""
+def prepare_default_data(prepared, *, handoff=Path('handoff/prepared-data-2025.zip'), extension_only=False):
+    """Install the archived 2025 fold or build the combined snapshot offline."""
     from .io import build_dataset, sha256, write_json
     prepared, handoff = Path(prepared), Path(handoff)
     destination = prepared.parent
     destination.parent.mkdir(parents=True, exist_ok=True)
-    with FileLock(str(destination.parent/'.combined-2021-2025.lock'), timeout=0):
+    with FileLock(str(destination.parent/f'.{destination.name}.lock'), timeout=0):
         if prepared.exists():
             if not (prepared/'manifest.json').is_file():
                 raise ValueError(f'Incomplete prepared data: {prepared}; choose a fresh --data path')
             return
         if destination.exists():
-            raise FileExistsError(f'Combined destination exists: {destination}; choose a fresh --data path')
+            raise FileExistsError(f'Dataset destination exists: {destination}; choose a fresh --data path')
         expected = handoff.with_suffix('.sha256').read_text().split()[0]
         if sha256(handoff) != expected:
             raise ValueError('2025 handoff checksum mismatch')
-        print('Preparing all five folds offline from the checked 2025 handoff', flush=True)
-        with tempfile.TemporaryDirectory(prefix='.combining-', dir=destination.parent) as temporary:
+        with tempfile.TemporaryDirectory(prefix='.preparing-', dir=destination.parent) as temporary:
+            if extension_only:
+                print('Extracting the checked 2025 handoff', flush=True)
+                with ZipFile(handoff) as archive:
+                    archive.extractall(temporary)
+                (Path(temporary)/'data/extension-2025').rename(destination)
+                return
+            print('Preparing all five folds offline from the checked 2025 handoff', flush=True)
             stage = Path(temporary)/'dataset'
             raw = stage/'raw'
             raw.mkdir(parents=True)
@@ -66,8 +72,8 @@ def resolve_paths(parser, args):
     combined = 2025 in years and len(years) > 1
     default_data = COMBINED_DATA if combined else Path('data/extension-2025/prepared' if years == (2025,) else 'data/prepared')
     data = args.data or default_data
-    if args.data is None and combined:
-        prepare_default_data(data)
+    if args.data is None and 2025 in years:
+        prepare_default_data(data, extension_only=not combined)
     output = args.output or (Path('results') if years == TEST_YEARS else
                             Path('results')/('2021-2025' if years == DEFAULT_RUN_YEARS else '-'.join(map(str,years))))
     return years, data, output

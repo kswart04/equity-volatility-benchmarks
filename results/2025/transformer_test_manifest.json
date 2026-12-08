@@ -1,0 +1,67 @@
+{
+  "schema_version": 2,
+  "family": "transformer",
+  "run_id": "174d6a134d254f39a8a806d230c23c3c",
+  "status": "complete",
+  "started_at_utc": "2026-12-08T22:10:18.813329+00:00",
+  "completed_at_utc": "2026-12-08T22:17:44.290388+00:00",
+  "models": [
+    "DailyTransformer",
+    "PatchTransformer"
+  ],
+  "folds": [
+    2025
+  ],
+  "seeds": [
+    576,
+    577,
+    578
+  ],
+  "seeds_by_model": {
+    "DailyTransformer": [
+      576,
+      577,
+      578
+    ],
+    "PatchTransformer": [
+      576,
+      577,
+      578
+    ]
+  },
+  "archive_directory": ".test_runs/transformer/174d6a134d254f39a8a806d230c23c3c",
+  "previous_completed_run": null,
+  "prepared_manifest_sha256": "6c93d960050a262f515ba6752d92a0a848e08d76173e518ea00246adf157dca8",
+  "config_sha256": "9f8e48a6003b365576000ee3fbe05348934885346a7a14e1e4762986453c1ddc",
+  "environment": {
+    "cpu": "Intel(R) Core(TM) Ultra 9 288V",
+    "architecture": "AMD64",
+    "cpu_threads": 1,
+    "device": "cpu",
+    "logical_cpus": 8,
+    "platform": "Windows-11-10.0.26200-SP0",
+    "python_version": "3.12.14",
+    "numpy_version": "2.5.5",
+    "pandas_version": "3.1.2",
+    "filelock_version": "4.3.2",
+    "torch_version": "2.15.0",
+    "threadpoolctl_version": "3.8.0"
+  },
+  "selected_configs": {
+    "DailyTransformer": {
+      "learning_rate": 0.001,
+      "dropout": 0.1,
+      "lookback": 20
+    },
+    "PatchTransformer": {
+      "learning_rate": 0.0003,
+      "dropout": 0.1,
+      "lookback": 20
+    }
+  },
+  "files_sha256": {
+    "transformer_test_runs.csv": "6c2f9122376621843f516cdb1a7293a5c9bc3e70f5175936fd90e942e3424cf6",
+    "transformer_test_predictions.csv.gz": "24cb714ef6e56227a29dde72136e858bc2c8c5a4f26ebc170ef7e5e5ee2cf3d4",
+    "transformer_test_groups.csv": "affe6ed20e8e774f7b32c8ca17f6de272745ab5f225830077d80a8b41365c049"
+  }
+}

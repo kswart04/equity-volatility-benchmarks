@@ -414,12 +414,20 @@ def test_runner_rejects_invalid_years_before_creating_results(tmp_path, years):
 
 
 def test_2025_baseline_cli_selects_extension_without_fitting(tmp_path, monkeypatch, comparison_inputs):
+    from shutil import copyfile
     from benchmark import __main__ as command, baselines
+    from benchmark.io import load_split
+    handoff = compare_forecasts.FROZEN_CONFIG_DIR.parent/'handoff'
+    (tmp_path/'handoff').mkdir()
+    for name in ('prepared-data-2025.zip', 'prepared-data-2025.sha256'):
+        copyfile(handoff/name, tmp_path/'handoff'/name)
     baseline, _, _ = comparison_inputs
     baseline = baseline.loc[baseline.fold.eq(2024)].replace({'fold':{2024:2025}}).assign(split='test')
     calls = []
     def evaluate(root, *, years):
         assert root == Path('data/extension-2025/prepared') and years == (2025,)
+        assert (root/'manifest.json').is_file()
+        assert len(load_split(root, 2025, 'test')['target']) == 2450
         calls.append(years)
         return baseline, [], []
     monkeypatch.chdir(tmp_path)
